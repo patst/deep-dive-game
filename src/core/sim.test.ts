@@ -1,7 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from './balance';
-import { TEST_DIVE } from './level';
+import type { LevelDef } from './level';
 import { createSim, stepSim, type Sim, type TickInput } from './sim';
+
+/** Empty water: right 0–70, down 89–144, right again until 223. */
+const TEST_DIVE: LevelDef = {
+  id: 'test',
+  segments: [
+    { direction: 'right', length: 70 },
+    { direction: 'down', length: 55 },
+    { direction: 'right', length: 60 },
+  ],
+  spawns: [],
+  rocks: [],
+  coins: [],
+};
 
 const IDLE: TickInput = { moveX: 0, moveY: 0, dragX: 0, dragY: 0 };
 const run = (sim: Sim, ticks: number, input: Partial<TickInput> = {}) => {
@@ -86,7 +99,7 @@ describe('a run', () => {
   it('ends at the end of the rail and then stands still', () => {
     const sim = createSim(TEST_DIVE, { start: 1e6 });
     run(sim, 1);
-    expect(sim.state.status).toBe('finished');
+    expect(sim.state.status).toBe('won');
     run(sim, 1);
     const before = structuredClone(sim.state);
     run(sim, 10, { moveX: 1 });
@@ -110,5 +123,138 @@ describe('a run', () => {
     };
     expect(play(7)).toEqual(play(7));
     expect(play(7)).not.toEqual(play(8));
+  });
+});
+
+describe('enemies (GDD §4.4)', () => {
+  const withEnemy = (enemy: 'fish' | 'mine' | 'puffer', across = 0, at = 1) =>
+    createSim({ ...TEST_DIVE, spawns: [{ at, enemy, across }] }, { start: at });
+
+  it('appears ahead of the play area in every scroll direction', () => {
+    for (const at of [1, 95]) {
+      const sim = withEnemy('mine', 3, at);
+      run(sim, 1);
+      const { enemies, camera } = sim.state;
+      const dx = enemies[0]!.x - camera.x;
+      const dy = enemies[0]!.y - camera.y;
+      if (at === 1) {
+        expect(dx).toBeCloseTo(BALANCE.view.width / 2 + BALANCE.spawnMargin);
+        expect(dy).toBeCloseTo(3);
+      } else {
+        expect(dx).toBeCloseTo(3);
+        expect(dy).toBeCloseTo(-BALANCE.view.height / 2 - BALANCE.spawnMargin);
+      }
+    }
+  });
+
+  it('is destroyed by torpedoes and drops its coins', () => {
+    const sim = withEnemy('mine');
+    let destroyed = false;
+    for (let i = 0; i < seconds(4) && !destroyed; i++) {
+      stepSim(sim, IDLE);
+      destroyed = sim.state.events.some((e) => e.type === 'destroyed');
+    }
+    expect(destroyed).toBe(true);
+    expect(sim.state.enemies).toHaveLength(0);
+    expect(sim.state.coins).toHaveLength(BALANCE.enemies.mine.coins);
+    run(sim, seconds(4));
+    expect(sim.state.coinsCollected).toBe(BALANCE.enemies.mine.coins);
+  });
+
+  it('puffers stop, aim at the boat and leave again', () => {
+    const sim = withEnemy('puffer', 6);
+    run(sim, seconds(3));
+    expect(sim.state.enemies[0]!.mode).toBe('hold');
+    const shot = sim.state.bullets.find((b) => b.kind === 'enemy')!;
+    const { sub } = sim.state;
+    const aim = Math.atan2(sub.y - shot.y, sub.x - shot.x);
+    expect(Math.atan2(shot.vy, shot.vx)).toBeCloseTo(aim, 1);
+    run(sim, seconds(10));
+    expect(sim.state.enemies).toHaveLength(0);
+  });
+
+  it('puffers leave when the scroll direction changes', () => {
+    const sim = withEnemy('puffer', 6, 45);
+    run(sim, seconds(4.5)); // distance 72: in the turn
+    expect(sim.state.enemies.every((e) => e.mode === 'leave')).toBe(true);
+  });
+});
+
+describe('health (GDD §4.2)', () => {
+  const rockAhead: LevelDef = { ...TEST_DIVE, rocks: [{ at: 10, across: 0, radius: 2 }] };
+
+  it('starts at 10', () => {
+    expect(createSim(TEST_DIVE).state.sub.health).toBe(10);
+  });
+
+  it('loses 1 at a rock and is then invulnerable for a moment', () => {
+    const sim = createSim(rockAhead);
+    while (sim.state.sub.health === 10) stepSim(sim, IDLE);
+    expect(sim.state.sub.health).toBe(9);
+    run(sim, seconds(0.5)); // still touching it
+    expect(sim.state.sub.health).toBe(9);
+  });
+
+  it('rocks stop torpedoes', () => {
+    const sim = createSim(rockAhead);
+    let blocked = false;
+    for (let i = 0; i < 60; i++) {
+      stepSim(sim, IDLE);
+      blocked ||= sim.state.events.some((e) => e.type === 'blocked');
+    }
+    expect(blocked).toBe(true);
+  });
+
+  it('enemy bullets cost 1', () => {
+    const sim = createSim(TEST_DIVE);
+    const { x, y } = sim.state.sub;
+    sim.state.bullets.push({ kind: 'enemy', x: x + 1, y, px: x, py: y, vx: -9, vy: 0 });
+    run(sim, 10);
+    expect(sim.state.sub.health).toBe(9);
+    expect(sim.state.bullets.some((b) => b.kind === 'enemy')).toBe(false);
+  });
+
+  it('ramming a mine costs 2 and gives no coins', () => {
+    const sim = createSim(TEST_DIVE);
+    const { x, y } = sim.state.sub;
+    run(sim, 1);
+    sim.state.enemies.push({
+      ...{ id: 0, kind: 'mine', health: 3, x, y, px: x, py: y, age: 0, heading: 0, phase: 0 },
+      ...{ mode: 'arrive', modeTime: 0, shotTime: 0 },
+    });
+    run(sim, 1);
+    expect(sim.state.sub.health).toBe(8);
+    expect(sim.state.enemies).toHaveLength(0);
+    expect(sim.state.coins).toHaveLength(0);
+  });
+
+  it('the level is lost at zero, and the collected coins stay counted', () => {
+    const sim = createSim(rockAhead);
+    sim.state.sub.health = 1;
+    sim.state.coinsCollected = 7;
+    run(sim, seconds(4));
+    expect(sim.state.status).toBe('lost');
+    expect(sim.state.sub.health).toBe(0);
+    expect(sim.state.coinsCollected).toBe(7);
+  });
+});
+
+describe('coins (GDD §5)', () => {
+  const one = (across: number) => createSim({ ...TEST_DIVE, coins: [{ at: 5, across, count: 1 }] });
+
+  it('are collected, also from a little further away', () => {
+    for (const across of [0, 2.5]) {
+      const sim = one(across);
+      run(sim, seconds(4));
+      expect(sim.state.coinsCollected).toBe(1);
+      expect(sim.state.coins).toHaveLength(0);
+    }
+  });
+
+  it('are left behind when out of reach', () => {
+    const sim = one(7);
+    run(sim, seconds(6));
+    expect(sim.state.coinsCollected).toBe(0);
+    expect(sim.state.coins).toHaveLength(0);
   });
 });

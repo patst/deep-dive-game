@@ -1,5 +1,13 @@
 import * as THREE from 'three';
-import { BALANCE, createRng, nextFloat, nextRange, sampleRail, type Rail } from '../core';
+import {
+  BALANCE,
+  createRng,
+  nextFloat,
+  nextRange,
+  sampleRail,
+  type Rail,
+  type Rock,
+} from '../core';
 
 const SPACING = 2.3;
 /** How far rock reaches beyond the play area; more than a wide phone can show. */
@@ -59,14 +67,32 @@ function rockMatrix(rng: ReturnType<typeof createRng>, x: number, y: number, z: 
   );
 }
 
-function rocks(matrices: THREE.Matrix4[], color: number): THREE.InstancedMesh {
+function rocks(matrices: THREE.Matrix4[], color: number, detail = 0): THREE.InstancedMesh {
   const mesh = new THREE.InstancedMesh(
-    new THREE.IcosahedronGeometry(1, 0),
+    new THREE.IcosahedronGeometry(1, detail),
     new THREE.MeshLambertMaterial({ color, flatShading: true }),
     matrices.length,
   );
   matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
   return mesh;
+}
+
+/** The rocks that hurt (GDD §4.5): warm and light, so they stand out from the decoration. */
+export function createObstacles(obstacles: readonly Rock[]): THREE.Object3D {
+  const rng = createRng(23);
+  return rocks(
+    obstacles.map(({ x, y, radius }) => {
+      const turn = new THREE.Euler(nextFloat(rng) * 6, nextFloat(rng) * 6, 0);
+      return new THREE.Matrix4().compose(
+        new THREE.Vector3(x, y, 0),
+        new THREE.Quaternion().setFromEuler(turn),
+        // The flat faces lie inside the radius, so the shape is drawn a little larger.
+        new THREE.Vector3().setScalar(radius * 1.08),
+      );
+    }),
+    0xc98f5a,
+    1,
+  );
 }
 
 /** Small drifting specks around the camera: they show speed and direction in open water. */

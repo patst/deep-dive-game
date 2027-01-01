@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from './balance';
-import { TEST_DIVE } from './level';
+import { LEVEL_1 } from './level';
 import { buildRail, sampleRail, turnAt, type Direction } from './rail';
 
 const R = 10;
@@ -44,7 +44,7 @@ describe('rail (GDD §3.2)', () => {
   });
 
   it('moves at a constant speed without jumps', () => {
-    const rail = buildRail(TEST_DIVE.segments, BALANCE.rail.turnRadius);
+    const rail = buildRail(LEVEL_1.segments, BALANCE.rail.turnRadius);
     let last = sampleRail(rail, 0);
     for (let s = 0.1; s <= rail.length; s += 0.1) {
       const pose = sampleRail(rail, s);

@@ -1,10 +1,16 @@
 import type { Page } from '@playwright/test';
 import type { SimState } from '../src/core';
 
-/** Opens the game, e.g. with `start=60`. Low quality: CI renders WebGL in software. */
-export async function startGame(page: Page, query = ''): Promise<void> {
-  await page.goto(`/?quality=low&${query}`);
+/** Opens the start screen. Low quality: CI renders WebGL in software. */
+export async function openGame(page: Page, query = ''): Promise<void> {
+  await page.goto(`/?quality=low&seed=1&${query}`);
   await page.waitForSelector('body[data-ready=true]');
+}
+
+/** Opens the game and starts a dive, e.g. with `start=60`. */
+export async function startGame(page: Page, query = ''): Promise<void> {
+  await openGame(page, query);
+  await page.getByTestId('dive').click();
 }
 
 export function getState(page: Page): Promise<SimState> {

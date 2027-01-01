@@ -43,19 +43,41 @@ turn. No new enemies appear during a turn.
 
 The boat fires by itself in the direction of travel. `[Decided]` One torpedo every 0.25 s. `[Proposed]`
 
-### 4.2 Health (M1) `[Decided]`
+### 4.2 Health
 
 Health starts at 10. At zero the level is lost and starts again from the beginning; there are no
-checkpoints. Touching rock costs 1 health, followed by a short time of invulnerability.
+checkpoints. `[Decided]` After every loss of health the boat blinks and can't be hurt for 1.5 s.
+`[Proposed]`
 
 ### 4.3 Bosses (M3) `[Decided]`
 
 Some levels end with a boss.
 
+### 4.4 Enemies
+
+Three types for the first level. All of them swim ahead of the boat in any scroll direction.
+`[Proposed]`
+
+| Enemy                 | Behaviour                                                                               | Torpedoes | Touching costs | Coins |
+| --------------------- | --------------------------------------------------------------------------------------- | --------- | -------------- | ----- |
+| Piranha (`fish`)      | Comes in groups, swaying                                                                | 1         | 1              | 1     |
+| Sea mine (`mine`)     | Stays where it is                                                                       | 3         | 2              | 2     |
+| Pufferfish (`puffer`) | Stops ahead for 8 s, aims at the boat every 1.6 s, swells before each shot, then leaves | 6         | 1              | 5     |
+
+- An enemy bullet costs 1 health.
+- A rammed piranha or mine breaks but drops no coins.
+- Enemies swim through rock; torpedoes and bullets are stopped by it.
+
+### 4.5 Rock
+
+Light brown rock costs 1 health when touched `[Decided]`. Blue-grey rock in the background and around
+the play area is decoration. `[Proposed]`
+
 ## 5. Progression
 
 - **Coins** are collected in levels and kept after a win, a loss or quitting. Levels can be replayed
   for the full amount; shop prices rise with each upgrade. `[Decided]`
+  They lie in trails or are dropped by enemies, and close ones are drawn to the boat. `[Proposed]`
 - **Upgrades** (M2): attack power, attack speed, health. `[Decided]`
 - **Skill points** come only from the first victory over each boss, so their total is limited.
   Later victories give coins. `[Decided]`
