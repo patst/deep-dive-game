@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { BALANCE, type LevelDef, type Sim, type SimEvent, type SimState } from '../core';
+import { BossView } from './bossView';
 import { Creatures } from './creatures';
 import { Effects } from './effects';
 import { Swarm } from './instances';
@@ -26,6 +27,7 @@ export class WorldView {
   private readonly submarine = new Submarine();
   private readonly plankton = new Plankton();
   private readonly creatures = new Creatures();
+  private readonly boss = new BossView();
   private readonly effects = new Effects();
   private readonly torpedoes: Swarm;
   private readonly bullets: Swarm;
@@ -62,6 +64,7 @@ export class WorldView {
       this.submarine.object,
       this.plankton.object,
       this.creatures.object,
+      this.boss.object,
       this.effects.object,
       this.torpedoes.mesh,
       this.bullets.mesh,
@@ -86,6 +89,9 @@ export class WorldView {
       this.level = level;
     }
     this.creatures.reset();
+    this.boss.reset();
+    // Prepares the boss's shaders now instead of in the middle of the dive.
+    if (level.boss) this.renderer.compile(this.boss.object, this.camera, this.scene);
     this.effects.reset();
   }
 
@@ -124,6 +130,7 @@ export class WorldView {
 
     this.plankton.update(x, y);
     this.creatures.update(state, alpha, dt);
+    this.boss.update(state.boss, alpha, dt);
     this.effects.update(dt);
     this.placeBullets(state, alpha);
     this.placeCoins(state, alpha, x, y);

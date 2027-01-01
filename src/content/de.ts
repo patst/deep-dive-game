@@ -1,9 +1,10 @@
-import type { Direction, EnemyKind, FeatureId, UpgradeId } from '../core';
+import type { BossKind, Direction, EnemyKind, FeatureId, UpgradeId } from '../core';
 
 const number = (n: number) => n.toLocaleString('de-DE', { maximumFractionDigits: 1 });
 /** A value with its unit, and with the value after the next step if there is one. */
 const change = (unit: string) => (now: number, then?: number) =>
   `${number(now)}${then === undefined ? '' : ` → ${number(then)}`} ${unit}`;
+const points = (n: number) => (n === 1 ? '1 Fähigkeitspunkt' : `${n} Fähigkeitspunkte`);
 const coins = (n: number) => (n === 1 ? '1 Münze' : `${n} Münzen`);
 
 /** Every text the player sees. */
@@ -12,7 +13,7 @@ export const de = {
   levels: {
     'reef-and-trench': { name: 'Riff und Graben', about: 'Zum Kennenlernen' },
     chimney: { name: 'Der Kamin', about: 'Erst runter, dann rauf' },
-    'deep-sea': { name: 'Die Tiefsee', about: 'Zähe Gegner' },
+    'deep-sea': { name: 'Die Tiefsee', about: 'Zähe Gegner und ein Boss' },
   } as Record<string, { name: string; about: string }>,
   controls: {
     touch: 'Ziehe mit dem Finger, um zu steuern. Dein Boot schießt von selbst.',
@@ -32,9 +33,12 @@ export const de = {
     mine: 'Seeminen nicht rammen: Das kostet zwei Herzen!',
     puffer: 'Ein Kugelfisch zielt auf dich. Bleib in Bewegung!',
     rock: 'Achtung, heller Fels: Berühren kostet ein Herz.',
-  } satisfies Record<EnemyKind | 'rock', string>,
+    boss: 'Leuchtet seine Angel bunt auf, greift er gleich an. Bei Rot: schnell ausweichen!',
+  } satisfies Record<EnemyKind | 'rock' | 'boss', string>,
+  bosses: { anglerfish: 'Anglerfisch' } satisfies Record<BossKind, string>,
   map: {
     won: '★ Geschafft',
+    boss: 'Der Boss wartet!',
     open: 'Tauchen',
     locked: (before: string) => `Schaffe zuerst „${before}“`,
     shop: 'Werft',
@@ -74,6 +78,12 @@ export const de = {
   won: 'Geschafft!',
   lost: 'Boot kaputt!',
   result: (n: number, total: number) => `Gesammelt: ${coins(n)}. Insgesamt: ${coins(total)}.`,
+  skillPoints: points,
+  bossReward: {
+    skillPoints: (n: number) => `Boss besiegt! Du bekommst ${points(n)} für neue Fähigkeiten.`,
+    soon: 'Die Fähigkeiten kommen bald dazu.',
+    coins: (n: number) => `Boss wieder besiegt! Belohnung: ${coins(n)}.`,
+  },
   kept: 'Die Münzen behältst du.',
   again: 'Nochmal tauchen',
   menu: 'Zur Karte',

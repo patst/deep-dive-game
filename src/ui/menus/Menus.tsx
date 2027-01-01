@@ -2,24 +2,31 @@ import { useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 're
 import { de } from '../../content/de';
 import {
   computeStats,
+  isLevelDone,
   isLevelOpen,
   isUnlocked,
   LEVELS,
   nextPrice,
   shopUpgrades,
+  skillPoints,
   upgradeDef,
   upgradeModifiers,
   type FeatureId,
   type LevelDef,
   type Progress,
+  type Reward,
   type UpgradeId,
 } from '../../core';
 
 /** The menu on top of the game, or none. */
 export type Screen =
-  | { name: 'map' | 'shop' | 'pause' }
-  | { name: 'feature'; feature: FeatureId }
-  | { name: 'won' | 'lost'; collected: number };
+  { name: 'map' | 'shop' | 'pause' } | { name: 'feature'; feature: FeatureId } | ResultScreen;
+
+interface ResultScreen {
+  name: 'won' | 'lost';
+  collected: number;
+  reward: Reward;
+}
 
 export interface MenuActions {
   dive: (level: LevelDef) => void;
@@ -65,14 +72,13 @@ export function Menus({ screen, progress, actions }: MenuProps) {
   }
 }
 
-function Result(props: {
-  screen: { name: 'won' | 'lost'; collected: number };
-  total: number;
-  actions: MenuActions;
-}) {
+function Result(props: { screen: ResultScreen; total: number; actions: MenuActions }) {
   const { screen, total, actions } = props;
   const won = screen.name === 'won';
+  const { skillPoints: points, coins } = screen.reward;
   const lines = [de.result(screen.collected, total)];
+  if (points > 0) lines.unshift(de.bossReward.skillPoints(points), de.bossReward.soon);
+  if (coins > 0) lines.unshift(de.bossReward.coins(coins));
   if (!won && screen.collected > 0) lines.push(de.kept);
   const again = { 'data-testid': 'again', onClick: actions.again, children: de.again };
   const map = { 'data-testid': 'menu', onClick: actions.openMap, children: de.menu };
@@ -101,21 +107,23 @@ function Feature({ feature, actions }: { feature: FeatureId; actions: MenuAction
 
 function LevelMap({ progress, actions }: { progress: Progress; actions: MenuActions }) {
   const open = LEVELS.filter((level) => isLevelOpen(progress, level));
-  // The newest level that is still to be won, or the last one.
-  const next = open.find((level) => !progress.levelsWon.includes(level.id)) ?? open.at(-1)!;
+  // The first level that still has something to do, or the last one.
+  const next = open.find((level) => !isLevelDone(progress, level)) ?? open.at(-1)!;
   return (
-    <Box name="map" title={de.title} coins={progress.coins}>
+    <Box name="map" title={de.title} coins={progress.coins} points={skillPoints(progress)}>
       <ol className="cards">
         {LEVELS.map((level, i) => {
           const { name, about } = de.levels[level.id]!;
           const isOpen = open.includes(level);
           const before = LEVELS[i - 1];
+          const done = isLevelDone(progress, level);
+          const bossWaits = !done && progress.levelsWon.includes(level.id);
           const ButtonKind = level === next ? MainButton : 'button';
           return (
             <li key={level.id} className={isOpen ? 'card' : 'card locked'}>
               <h2>{`${i + 1}. ${name}`}</h2>
               <p>{isOpen || !before ? about : de.map.locked(de.levels[before.id]!.name)}</p>
-              <p className="star">{progress.levelsWon.includes(level.id) ? de.map.won : ''}</p>
+              <p className="star">{done ? de.map.won : bossWaits ? de.map.boss : ''}</p>
               <ButtonKind
                 data-testid={`dive-${i + 1}`}
                 aria-label={`${de.map.open}: ${name}`}
@@ -206,8 +214,15 @@ function Dialog(props: { name: string; title: string; lines: string[]; children:
   );
 }
 
-function Box(props: { name: string; title: string; coins?: number; children: ReactNode }) {
-  const { name, title, coins, children } = props;
+function Box(props: {
+  name: string;
+  title: string;
+  coins?: number;
+  /** Skill points; shown from the first one on. */
+  points?: number;
+  children: ReactNode;
+}) {
+  const { name, title, coins, points = 0, children } = props;
   return (
     <div className="panel">
       <div className="box" role="dialog" aria-label={title} data-testid={`panel-${name}`}>
@@ -217,6 +232,16 @@ function Box(props: { name: string; title: string; coins?: number; children: Rea
             <span className="purse" role="img" aria-label={de.coins(coins)} data-testid="purse">
               <i className="coin" />
               {coins}
+            </span>
+          )}
+          {points > 0 && (
+            <span
+              className="purse"
+              role="img"
+              aria-label={de.skillPoints(points)}
+              data-testid="skill-points"
+            >
+              {`✦ ${points}`}
             </span>
           )}
         </header>

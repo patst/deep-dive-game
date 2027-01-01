@@ -16,6 +16,21 @@ export function merge(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
   return mergeGeometries(parts);
 }
 
+/** A pair of eyes that look along +x. */
+export function eyes(x: number, y: number, z: number, size: number): THREE.BufferGeometry[] {
+  return [-1, 1].flatMap((side) => [
+    part(new THREE.IcosahedronGeometry(size, 1).translate(x, y, side * z), 0xffffff),
+    part(
+      new THREE.IcosahedronGeometry(size * 0.55, 1).translate(
+        x + size * 0.45,
+        y,
+        side * (z + size * 0.6),
+      ),
+      0x14202b,
+    ),
+  ]);
+}
+
 /** An instanced mesh that is refilled every frame: `begin`, `add` for each thing, `end`. */
 export class Swarm {
   readonly mesh: THREE.InstancedMesh;

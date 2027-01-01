@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { RunBank, saveKey, SaveStore, type SaveStorage } from './save';
 
-const EMPTY = { version: 2, coins: 0, levelsWon: [], upgrades: {}, seen: [] };
+const EMPTY = { version: 3, coins: 0, levelsWon: [], bossesDefeated: [], upgrades: {}, seen: [] };
 
 function memory(initial?: string) {
   const values = new Map<string, string>();
@@ -42,6 +42,16 @@ describe('save (ADR-0007)', () => {
       ...EMPTY,
       coins: 140,
       levelsWon: ['reef-and-trench'],
+    });
+  });
+
+  it('takes over a save from version 2: winning level 3 was no victory over the boss', () => {
+    const { storage } = memory('{"version":2,"coins":7,"levelsWon":["deep-sea"],"seen":["shop"]}');
+    expect(new SaveStore(storage, 'k').load()).toEqual({
+      ...EMPTY,
+      coins: 7,
+      levelsWon: ['deep-sea'],
+      seen: ['shop'],
     });
   });
 

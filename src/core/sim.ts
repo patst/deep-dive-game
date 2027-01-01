@@ -1,4 +1,5 @@
 import { BALANCE } from './balance';
+import { createBoss, isAngry, stepBoss, type Boss, type BossKind } from './boss';
 import { COIN_GAP, type EnemyKind, type LevelDef } from './level';
 import { buildRail, sampleRail, turnAt, type Rail } from './rail';
 import { createRng, nextRange, type RngState } from './rng';
@@ -59,7 +60,7 @@ export interface Rock {
 
 /** What happened in a tick, for effects and sound. Has no influence on the rules. */
 export interface SimEvent {
-  type: 'hurt' | 'hit' | 'destroyed' | 'coin' | 'blocked';
+  type: 'hurt' | 'hit' | 'destroyed' | 'coin' | 'blocked' | 'bossDefeated';
   x: number;
   y: number;
 }
@@ -87,6 +88,9 @@ export interface SimState {
   enemies: Enemy[];
   /** Number of entries of `Sim.spawns` that have appeared. */
   spawned: number;
+  nextEnemyId: number;
+  /** From the end of the rail on, if the level has one. */
+  boss: Boss | null;
   coins: Coin[];
   coinsCollected: number;
   events: SimEvent[];
@@ -103,6 +107,7 @@ export interface Sim {
   /** Multiplies the health of all enemies. */
   readonly toughness: number;
   readonly stats: Stats;
+  readonly boss: BossKind | null;
   readonly state: SimState;
 }
 
@@ -152,6 +157,7 @@ export function createSim(level: LevelDef, options: SimOptions = {}): Sim {
     rocks,
     toughness: level.toughness,
     stats,
+    boss: level.boss ?? null,
     state: {
       tick: 0,
       status: 'playing',
@@ -175,6 +181,8 @@ export function createSim(level: LevelDef, options: SimOptions = {}): Sim {
       bullets: [],
       enemies: [],
       spawned: 0,
+      nextEnemyId: 0,
+      boss: null,
       coins: coins.filter((c) => c.until > distance),
       coinsCollected: 0,
       events: [],
@@ -204,16 +212,18 @@ export function stepSim(sim: Sim, input: TickInput): void {
   state.bullets.forEach(remember);
   state.enemies.forEach(remember);
   state.coins.forEach(remember);
+  if (state.boss) remember(state.boss);
   if (state.status !== 'playing') return;
   state.tick++;
 
-  state.distance = Math.min(state.distance + BALANCE.rail.scrollSpeed * DT, rail.length);
+  state.distance = Math.min(state.distance + scrollSpeed(sim) * DT, rail.length);
   Object.assign(camera, sampleRail(rail, state.distance));
   sub.invulnerable = Math.max(0, sub.invulnerable - DT);
 
   steer(state, input);
   spawnEnemies(sim);
   moveEnemies(sim);
+  moveBoss(sim);
   moveBullets(sim);
   touchRocks(sim);
   moveCoins(state);
@@ -221,7 +231,15 @@ export function stepSim(sim: Sim, input: TickInput): void {
   keepTestBullets(state);
 
   if (sub.health <= 0) state.status = 'lost';
-  else if (state.distance >= rail.length) state.status = 'won';
+  else if (sim.boss ? state.boss && state.boss.health <= 0 : state.distance >= rail.length) {
+    state.status = 'won';
+  }
+}
+
+function scrollSpeed({ rail, boss, state }: Sim): number {
+  const { scrollSpeed: full, slowDown, minSpeed } = BALANCE.rail;
+  if (!boss) return full;
+  return Math.max(minSpeed, full * Math.min(1, (rail.length - state.distance) / slowDown));
 }
 
 function remember(body: Body): void {
@@ -257,31 +275,58 @@ function reachAhead(heading: number): number {
   return Math.abs(Math.cos(heading)) > 0.5 ? HALF_WIDTH : HALF_HEIGHT;
 }
 
-function spawnEnemies({ spawns, toughness, state }: Sim): void {
-  const { camera, rng } = state;
+function spawnEnemies(sim: Sim): void {
+  const { spawns, state } = sim;
   for (; state.spawned < spawns.length; state.spawned++) {
     const spawn = spawns[state.spawned]!;
     if (spawn.at > state.distance) return;
-    const { heading } = camera;
-    const ahead = reachAhead(heading) + BALANCE.spawnMargin;
-    const x = camera.x + Math.cos(heading) * ahead - Math.sin(heading) * spawn.across;
-    const y = camera.y + Math.sin(heading) * ahead + Math.cos(heading) * spawn.across;
-    state.enemies.push({
-      id: state.spawned,
-      kind: spawn.enemy,
-      health: BALANCE.enemies[spawn.enemy].health * toughness,
-      x,
-      y,
-      px: x,
-      py: y,
-      age: 0,
-      heading,
-      phase: nextRange(rng, 0, Math.PI * 2),
-      mode: 'arrive',
-      modeTime: 0,
-      shotTime: 0,
-    });
+    addEnemy(sim, spawn.enemy, spawn.across);
   }
+}
+
+/** Puts an enemy ahead of the play area. */
+function addEnemy({ toughness, state }: Sim, kind: EnemyKind, across: number): void {
+  const { camera, rng } = state;
+  const { heading } = camera;
+  const ahead = reachAhead(heading) + BALANCE.spawnMargin;
+  const x = camera.x + Math.cos(heading) * ahead - Math.sin(heading) * across;
+  const y = camera.y + Math.sin(heading) * ahead + Math.cos(heading) * across;
+  state.enemies.push({
+    id: state.nextEnemyId++,
+    kind,
+    health: BALANCE.enemies[kind].health * toughness,
+    x,
+    y,
+    px: x,
+    py: y,
+    age: 0,
+    heading,
+    phase: nextRange(rng, 0, Math.PI * 2),
+    mode: 'arrive',
+    modeTime: 0,
+    shotTime: 0,
+  });
+}
+
+/** GDD §4.3 */
+function moveBoss(sim: Sim): void {
+  const { state } = sim;
+  const { camera, sub } = state;
+  if (!sim.boss || state.distance < sim.rail.length) return;
+  const boss = (state.boss ??= createBoss(sim.boss, camera));
+  const attack = stepBoss(boss, sub.oy);
+  boss.x = camera.x + boss.ox;
+  boss.y = camera.y + boss.oy;
+
+  const { radius, contact, fan, call } = BALANCE.bosses[boss.kind];
+  if (attack === 'fan') {
+    const count = isAngry(boss) ? fan.angryBullets : fan.bullets;
+    const mouth = { x: boss.x - radius, y: boss.y };
+    for (let i = 0; i < count; i++) shootAt(state, mouth, (i - (count - 1) / 2) * fan.gap);
+  } else if (attack === 'call') {
+    for (const across of call) addEnemy(sim, 'fish', across);
+  }
+  if (near(boss, sub, radius + BALANCE.sub.radius)) hurt(state, contact);
 }
 
 /** GDD §4.4 */
@@ -342,12 +387,14 @@ function hover(e: Enemy, state: SimState, rail: Rail): [number, number] {
   return [0, bob];
 }
 
-function shootAt({ bullets, sub }: SimState, e: Enemy): void {
-  const angle = Math.atan2(sub.y - e.y, sub.x - e.x);
+/** Shoots at the boat, or `offset` radians beside it. */
+function shootAt({ bullets, sub }: SimState, from: Point, offset = 0): void {
+  const { x, y } = from;
+  const angle = Math.atan2(sub.y - y, sub.x - x) + offset;
   const { speed } = BALANCE.enemyBullet;
   const vx = Math.cos(angle) * speed;
   const vy = Math.sin(angle) * speed;
-  bullets.push({ kind: 'enemy', x: e.x, y: e.y, px: e.x, py: e.y, vx, vy });
+  bullets.push({ kind: 'enemy', x, y, px: x, py: y, vx, vy });
 }
 
 function moveBullets(sim: Sim): void {
@@ -384,7 +431,7 @@ function bulletHits(b: Bullet, { rocks, state, stats }: Sim): boolean {
     return true;
   }
   const index = enemies.findIndex((e) => near(b, e, BALANCE.enemies[e.kind].radius + radius));
-  if (index < 0) return false;
+  if (index < 0) return hitsBoss(b, state, radius, stats.attack);
   const enemy = enemies[index]!;
   enemy.health -= stats.attack;
   if (enemy.health > 0) {
@@ -392,8 +439,18 @@ function bulletHits(b: Bullet, { rocks, state, stats }: Sim): boolean {
   } else {
     events.push({ type: 'destroyed', x: enemy.x, y: enemy.y });
     enemies.splice(index, 1);
-    dropCoins(state, enemy);
+    // What the boss calls drops nothing: waiting during the fight must not pay off.
+    if (!state.boss) dropCoins(state, enemy);
   }
+  return true;
+}
+
+function hitsBoss(b: Bullet, { boss, events }: SimState, radius: number, damage: number): boolean {
+  if (!boss || boss.health <= 0) return false;
+  if (!near(b, boss, BALANCE.bosses[boss.kind].radius + radius)) return false;
+  boss.health = Math.max(0, boss.health - damage);
+  if (boss.health > 0) events.push({ type: 'hit', x: b.x, y: b.y });
+  else events.push({ type: 'bossDefeated', x: boss.x, y: boss.y });
   return true;
 }
 

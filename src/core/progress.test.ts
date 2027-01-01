@@ -4,8 +4,11 @@ import {
   buyUpgrade,
   featureToExplain,
   isLevelOpen,
+  isLevelDone,
   isUnlocked,
+  recordVictory,
   shopUpgrades,
+  skillPoints,
   type Progress,
 } from './progress';
 import { computeStats } from './stats';
@@ -14,6 +17,7 @@ import { nextPrice, UPGRADES, upgradeModifiers } from './upgrades';
 const progress = (change: Partial<Progress> = {}): Progress => ({
   coins: 0,
   levelsWon: [],
+  bossesDefeated: [],
   upgrades: {},
   seen: [],
   ...change,
@@ -47,6 +51,35 @@ describe('unlocking (GDD §5.2)', () => {
     expect(featureToExplain(p)).toBe('attack');
     p.seen.push('attack');
     expect(featureToExplain(p)).toBeNull();
+  });
+});
+
+describe('bosses and skill points (GDD §5, ADR-0007)', () => {
+  it('gives skill points for the first victory only, and coins for later ones', () => {
+    const p = progress({ coins: 10 });
+    expect(recordVictory(p, LEVEL_3)).toEqual({ skillPoints: 1, coins: 0 });
+    expect(p).toMatchObject({ coins: 10, bossesDefeated: ['anglerfish'] });
+    for (const coins of [70, 130]) {
+      expect(recordVictory(p, LEVEL_3)).toEqual({ skillPoints: 0, coins: 60 });
+      expect(p.coins).toBe(coins);
+      expect(skillPoints(p)).toBe(1);
+    }
+    expect(p.levelsWon).toEqual([LEVEL_3.id]);
+  });
+
+  it('gives nothing extra for a level without a boss', () => {
+    const p = progress();
+    expect(recordVictory(p, LEVEL_1)).toEqual({ skillPoints: 0, coins: 0 });
+    expect(skillPoints(p)).toBe(0);
+    expect(isLevelDone(p, LEVEL_1)).toBe(true);
+  });
+
+  it('counts each known boss once, whatever the save says', () => {
+    expect(skillPoints(progress({ bossesDefeated: ['anglerfish', 'anglerfish', 'x'] }))).toBe(1);
+  });
+
+  it('a level won before it had a boss is not done yet', () => {
+    expect(isLevelDone(progress({ levelsWon: [LEVEL_3.id] }), LEVEL_3)).toBe(false);
   });
 });
 

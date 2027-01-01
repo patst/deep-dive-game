@@ -1,4 +1,5 @@
 import { BALANCE } from './balance';
+import type { BossKind } from './boss';
 import type { RailSegment } from './rail';
 
 export type EnemyKind = keyof typeof BALANCE.enemies;
@@ -42,6 +43,8 @@ export interface LevelDef {
   spawns: readonly Spawn[];
   rocks: readonly RockDef[];
   coins: readonly CoinTrail[];
+  /** Waits at the end, where the camera stops. The last stretch must go to the right. */
+  boss?: BossKind;
 }
 
 export const COIN_GAP = 2;
@@ -274,14 +277,16 @@ const DEEP_SEA: readonly RailSegment[] = [
   { direction: 'down', length: 110 },
   { direction: 'left', length: 110 },
   { direction: 'down', length: 80 },
-  { direction: 'right', length: 130 },
+  // The last 20 units are empty: room for the boss.
+  { direction: 'right', length: 150 },
 ];
 
-/** Level 3: tougher enemies, so better weapons pay off. About 80 seconds. */
+/** Level 3: tougher enemies, so better weapons pay off. About 85 seconds, then the boss. */
 export const LEVEL_3: LevelDef = {
   id: 'deep-sea',
   startDepth: 110,
   toughness: 2,
+  boss: 'anglerfish',
   segments: DEEP_SEA,
   ...inSections(DEEP_SEA, [
     {

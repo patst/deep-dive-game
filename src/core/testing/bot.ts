@@ -1,4 +1,5 @@
 import { BALANCE } from '../balance';
+import type { Boss } from '../boss';
 import { sampleRail } from '../rail';
 import type { Sim, TickInput } from '../sim';
 
@@ -23,25 +24,28 @@ function decide({ rail, rocks, state }: Sim): TickInput {
   const { radius, keySpeed, edgeMargin } = BALANCE.sub;
   const forward = { x: Math.cos(camera.heading), y: Math.sin(camera.heading) };
   const hazards = [
+    ...(state.boss ? [bossHazard(state.boss)] : []),
     ...state.bullets
       .filter((b) => b.kind === 'enemy')
-      .map((b) => ({ x: b.x, y: b.y, vx: b.vx, vy: b.vy, r: 0.3, fixed: false })),
+      .map((b) => ({ x: b.x, y: b.y, vx: b.vx, vy: b.vy, r: 0.3, fixed: false, wait: 0 })),
     ...state.enemies.map((e) => {
       const { radius: r } = BALANCE.enemies[e.kind];
       const speed = e.kind === 'fish' ? -BALANCE.enemies.fish.speed : 0;
       const fixed = e.kind === 'mine';
-      return { x: e.x, y: e.y, vx: forward.x * speed, vy: forward.y * speed, r, fixed };
+      return { x: e.x, y: e.y, vx: forward.x * speed, vy: forward.y * speed, r, fixed, wait: 0 };
     }),
     ...rocks
       .filter((r) => Math.hypot(r.x - sub.x, r.y - sub.y) < 30)
-      .map((r) => ({ x: r.x, y: r.y, vx: 0, vy: 0, r: r.radius, fixed: true })),
+      .map((r) => ({ x: r.x, y: r.y, vx: 0, vy: 0, r: r.radius, fixed: true, wait: 0 })),
   ];
   // Where it would like to be across the direction of travel.
   const across = (p: { x: number; y: number }) =>
     -(p.x - camera.x) * forward.y + (p.y - camera.y) * forward.x;
   const ahead = (p: { x: number; y: number }) =>
     (p.x - sub.x) * forward.x + (p.y - sub.y) * forward.y;
-  const wanted = [...state.coins, ...state.enemies]
+  // In the line of a dash is no place to be.
+  const boss = state.boss && state.boss.attack !== 'dash' ? [state.boss] : [];
+  const wanted = [...state.coins, ...state.enemies, ...boss]
     .filter((p) => ahead(p) > 2 && ahead(p) < 20 && Math.abs(across(p)) < 16)
     .sort((a, b) => ahead(a) - ahead(b))[0];
   const goal = wanted ? across(wanted) : 0;
@@ -62,8 +66,8 @@ function decide({ rail, rocks, state }: Sim): TickInput {
         const oy = Math.min(Math.max(sub.oy + moveY * scale * time, -limitY), limitY);
         const me = { x: pose.x + ox, y: pose.y + oy };
         for (const h of hazards) {
-          const hx = h.x + (h.fixed ? 0 : h.vx * t + pose.x - camera.x);
-          const hy = h.y + (h.fixed ? 0 : h.vy * t + pose.y - camera.y);
+          const hx = h.x + (h.fixed ? 0 : h.vx * Math.max(0, t - h.wait) + pose.x - camera.x);
+          const hy = h.y + (h.fixed ? 0 : h.vy * Math.max(0, t - h.wait) + pose.y - camera.y);
           const gap = Math.hypot(hx - me.x, hy - me.y) - h.r - radius;
           if (gap < 0.8) cost += (gap < 0.2 ? 100 : 20) / (t + 0.3);
         }
@@ -81,4 +85,20 @@ function decide({ rail, rocks, state }: Sim): TickInput {
     }
   }
   return best;
+}
+
+/** The boss with its speed; an announced dash starts after `wait` seconds. */
+function bossHazard(boss: Boss) {
+  const { radius, dash, arriveSpeed } = BALANCE.bosses[boss.kind];
+  const announced = boss.mode === 'windup' && boss.attack === 'dash';
+  const vx =
+    announced || boss.mode === 'dash'
+      ? -dash.speed
+      : boss.mode === 'return'
+        ? dash.returnSpeed
+        : boss.mode === 'arrive'
+          ? -arriveSpeed
+          : 0;
+  const wait = announced ? boss.modeTime : 0;
+  return { x: boss.x, y: boss.y, vx, vy: 0, r: radius, fixed: false, wait };
 }

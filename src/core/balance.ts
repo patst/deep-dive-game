@@ -4,7 +4,13 @@ export const BALANCE = {
   /** GDD §3.1: the play area every device sees in full (16:9). */
   view: { width: 32, height: 18 },
   /** GDD §3.2 */
-  rail: { scrollSpeed: 6, turnRadius: 12 },
+  rail: {
+    scrollSpeed: 6,
+    turnRadius: 12,
+    /** Before a boss the camera slows down over this distance, to this speed, and then stops. */
+    slowDown: 8,
+    minSpeed: 1,
+  },
   /** GDD §3.3 */
   sub: {
     radius: 0.7,
@@ -35,6 +41,29 @@ export const BALANCE = {
       holdAt: 0.7,
       holdSeconds: 8,
       shotInterval: 1.6,
+    },
+  },
+  /** GDD §4.3. Positions are relative to the camera; `reach` is how far it swims up and down. */
+  bosses: {
+    anglerfish: {
+      health: 150,
+      radius: 2.4,
+      contact: 1,
+      /** Reward for the first victory, and for every later one. */
+      skillPoints: 1,
+      coins: 60,
+      home: 10,
+      reach: 6,
+      arriveSpeed: 6,
+      swimSpeed: 7,
+      swayRate: 0.8,
+      restSeconds: 1.6,
+      angryRestSeconds: 0.9,
+      windupSeconds: 1.1,
+      fan: { bullets: 5, angryBullets: 7, gap: 0.26 },
+      /** Offsets across the play area of the piranhas it calls. */
+      call: [6, 0, -6],
+      dash: { lockSeconds: 0.55, speed: 26, turnAt: -11, returnSpeed: 12 },
     },
   },
   /**

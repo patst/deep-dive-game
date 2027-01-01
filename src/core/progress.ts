@@ -1,3 +1,5 @@
+import { BALANCE } from './balance';
+import { BOSS_KINDS } from './boss';
 import { LEVELS, type LevelDef } from './level';
 import { nextPrice, UPGRADES, type UpgradeId, type UpgradeLevels } from './upgrades';
 
@@ -5,12 +7,14 @@ import { nextPrice, UPGRADES, type UpgradeId, type UpgradeLevels } from './upgra
 export interface Progress {
   coins: number;
   levelsWon: string[];
+  /** Skill points are derived from this, never stored (ADR-0007). */
+  bossesDefeated: string[];
   upgrades: UpgradeLevels;
   /** Features and tips that have been explained. */
   seen: string[];
 }
 
-/** GDD §5.2. More kinds follow, e.g. a defeated boss in M3. */
+/** GDD §5.2. More kinds follow, e.g. a defeated boss for the skills in M4. */
 export type Condition = { levelWon: string } | { coins: number };
 
 export type FeatureId = 'shop' | 'attack';
@@ -48,6 +52,40 @@ export function featureToExplain(progress: Progress): FeatureId | null {
 export function isLevelOpen(progress: Progress, level: LevelDef): boolean {
   const before = LEVELS[LEVELS.indexOf(level) - 1];
   return !before || progress.levelsWon.includes(before.id);
+}
+
+/** Won, and its boss defeated if it has one. */
+export function isLevelDone(progress: Progress, { id, boss }: LevelDef): boolean {
+  return progress.levelsWon.includes(id) && (!boss || progress.bossesDefeated.includes(boss));
+}
+
+/** What a victory brings on top of the collected coins. */
+export interface Reward {
+  skillPoints: number;
+  coins: number;
+}
+
+/**
+ * Call once per won level. Skill points come from the first victory over each boss only, later
+ * ones bring coins (GDD §5). Changes `progress`.
+ */
+export function recordVictory(progress: Progress, { id, boss }: LevelDef): Reward {
+  if (!progress.levelsWon.includes(id)) progress.levelsWon.push(id);
+  if (!boss) return { skillPoints: 0, coins: 0 };
+  const { skillPoints, coins } = BALANCE.bosses[boss];
+  if (progress.bossesDefeated.includes(boss)) {
+    progress.coins += coins;
+    return { skillPoints: 0, coins };
+  }
+  progress.bossesDefeated.push(boss);
+  return { skillPoints, coins: 0 };
+}
+
+export function skillPoints(progress: Progress): number {
+  return BOSS_KINDS.filter((kind) => progress.bossesDefeated.includes(kind)).reduce(
+    (sum, kind) => sum + BALANCE.bosses[kind].skillPoints,
+    0,
+  );
 }
 
 export function shopUpgrades(progress: Progress): UpgradeId[] {
