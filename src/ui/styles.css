@@ -1,0 +1,147 @@
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: #06202e;
+  color: #eefbfd;
+  font-family: system-ui, sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+#game-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+#hud {
+  position: fixed;
+  inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+  pointer-events: none;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.depth,
+.load,
+.version {
+  position: absolute;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 3px #0009;
+}
+
+.depth {
+  top: 12px;
+  left: 16px;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.load {
+  top: 12px;
+  right: 16px;
+  font-size: 14px;
+}
+
+.version {
+  right: 16px;
+  bottom: 8px;
+  font-size: 11px;
+  opacity: 0.6;
+}
+
+.hint {
+  position: absolute;
+  bottom: 12%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 90%;
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: #04161fb3;
+  font-size: 16px;
+  text-align: center;
+}
+
+.hint:empty {
+  display: none;
+}
+
+.hint.turn {
+  background: #f2703d;
+  color: #1c0d06;
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.end {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 16px;
+  background: #04161f80;
+}
+
+.end h1 {
+  margin: 0;
+  font-size: 40px;
+  text-shadow: 0 2px 8px #000a;
+}
+
+.end button {
+  min-height: 56px;
+  padding: 0 28px;
+  border: 0;
+  border-radius: 999px;
+  background: #ffe08a;
+  color: #2b1a00;
+  font:
+    700 20px system-ui,
+    sans-serif;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.end button:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+
+.rotate,
+.fatal {
+  position: fixed;
+  inset: 0;
+  display: none;
+  place-content: center;
+  padding: 24px;
+  background: #06202e;
+  font-size: 22px;
+  text-align: center;
+}
+
+.fatal {
+  display: grid;
+}
+
+/* Keep in step with PORTRAIT in main.ts, which pauses the game. */
+@media (orientation: portrait) and (pointer: coarse) {
+  .rotate {
+    display: grid;
+  }
+}
