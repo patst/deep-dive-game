@@ -15,11 +15,12 @@ export const BALANCE = {
     /** Top speed when following the finger, relative to the camera. */
     dragSpeed: 45,
     /** GDD §4.2 */
-    health: 10,
     invulnerableSeconds: 1.5,
   },
+  /** GDD §5.1: the boat without upgrades. `attack` is damage per torpedo, `fireRate` shots per second. */
+  baseStats: { attack: 1, fireRate: 4, health: 3 },
   /** GDD §4.1 */
-  torpedo: { interval: 0.25, speed: 26, radius: 0.25, muzzle: 1.6, damage: 1 },
+  torpedo: { speed: 26, radius: 0.25, muzzle: 1.6 },
   /** GDD §4.4. `contact` is the health lost when touching it, `coins` what it drops. */
   enemies: {
     fish: { health: 1, radius: 0.7, contact: 1, coins: 1, speed: 7, sway: 1.4, swayRate: 2.2 },

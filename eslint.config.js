@@ -2,11 +2,13 @@
 import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 import globals from 'globals';
+import reactHooks from 'eslint-plugin-react-hooks';
 
 export default tseslint.config(
   { ignores: ['dist', 'coverage', 'playwright-report', 'test-results', 'node_modules'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
+  reactHooks.configs.flat.recommended,
   {
     languageOptions: { globals: { ...globals.browser, ...globals.node } },
     rules: {
@@ -24,8 +26,8 @@ export default tseslint.config(
         {
           patterns: [
             {
-              group: ['three', 'three/*'],
-              message: 'core/ must not depend on the renderer (ADR-0003).',
+              group: ['three', 'three/*', 'react', 'react-dom', 'react-dom/*'],
+              message: 'core/ must not depend on the renderer or the UI (ADR-0003).',
             },
             {
               group: ['**/render/**', '**/ui/**', '**/app/**', '**/content/**'],

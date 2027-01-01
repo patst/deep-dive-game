@@ -2,6 +2,7 @@ import { BALANCE } from './balance';
 import { COIN_GAP, type EnemyKind, type LevelDef } from './level';
 import { buildRail, sampleRail, turnAt, type Rail } from './rail';
 import { createRng, nextRange, type RngState } from './rng';
+import { computeStats, type Stats } from './stats';
 
 /** What the player does in one tick. */
 export interface TickInput {
@@ -99,6 +100,9 @@ export interface Sim {
   /** Single enemies in order of appearance (groups are split up). */
   readonly spawns: readonly { at: number; enemy: EnemyKind; across: number }[];
   readonly rocks: readonly Rock[];
+  /** Multiplies the health of all enemies. */
+  readonly toughness: number;
+  readonly stats: Stats;
   readonly state: SimState;
 }
 
@@ -107,8 +111,8 @@ export interface SimOptions {
   /** Distance along the rail to start at; what comes before it is skipped. */
   start?: number;
   testBullets?: number;
-  /** Health at the start, if not the usual one. */
-  health?: number;
+  /** The boat's values including upgrades; without them if left out. */
+  stats?: Stats;
 }
 
 const DT = BALANCE.tickSeconds;
@@ -121,7 +125,7 @@ export function createSim(level: LevelDef, options: SimOptions = {}): Sim {
   const { x, y, heading } = sampleRail(rail, distance);
   const ox = -Math.cos(heading) * BALANCE.view.width * 0.25;
   const oy = -Math.sin(heading) * BALANCE.view.height * 0.25;
-  const health = Math.max(1, Math.floor(options.health ?? BALANCE.sub.health));
+  const stats = options.stats ?? computeStats([]);
   const wanted = Math.floor(options.testBullets ?? 0);
 
   const spawns = level.spawns
@@ -146,6 +150,8 @@ export function createSim(level: LevelDef, options: SimOptions = {}): Sim {
     rail,
     spawns,
     rocks,
+    toughness: level.toughness,
+    stats,
     state: {
       tick: 0,
       status: 'playing',
@@ -161,8 +167,8 @@ export function createSim(level: LevelDef, options: SimOptions = {}): Sim {
         oy,
         tx: ox,
         ty: oy,
-        health,
-        maxHealth: health,
+        health: stats.health,
+        maxHealth: stats.health,
         invulnerable: 0,
       },
       cooldown: 0,
@@ -211,7 +217,7 @@ export function stepSim(sim: Sim, input: TickInput): void {
   moveBullets(sim);
   touchRocks(sim);
   moveCoins(state);
-  fire(state);
+  fire(sim);
   keepTestBullets(state);
 
   if (sub.health <= 0) state.status = 'lost';
@@ -251,7 +257,7 @@ function reachAhead(heading: number): number {
   return Math.abs(Math.cos(heading)) > 0.5 ? HALF_WIDTH : HALF_HEIGHT;
 }
 
-function spawnEnemies({ spawns, state }: Sim): void {
+function spawnEnemies({ spawns, toughness, state }: Sim): void {
   const { camera, rng } = state;
   for (; state.spawned < spawns.length; state.spawned++) {
     const spawn = spawns[state.spawned]!;
@@ -263,7 +269,7 @@ function spawnEnemies({ spawns, state }: Sim): void {
     state.enemies.push({
       id: state.spawned,
       kind: spawn.enemy,
-      health: BALANCE.enemies[spawn.enemy].health,
+      health: BALANCE.enemies[spawn.enemy].health * toughness,
       x,
       y,
       px: x,
@@ -344,7 +350,8 @@ function shootAt({ bullets, sub }: SimState, e: Enemy): void {
   bullets.push({ kind: 'enemy', x: e.x, y: e.y, px: e.x, py: e.y, vx, vy });
 }
 
-function moveBullets({ rocks, state }: Sim): void {
+function moveBullets(sim: Sim): void {
+  const { state } = sim;
   const { camera, bullets } = state;
   const shiftX = camera.x - camera.px;
   const shiftY = camera.y - camera.py;
@@ -352,14 +359,14 @@ function moveBullets({ rocks, state }: Sim): void {
   for (const b of bullets) {
     b.x += b.vx * DT + shiftX;
     b.y += b.vy * DT + shiftY;
-    if (outside(b, camera, 1) || bulletHits(b, state, rocks)) continue;
+    if (outside(b, camera, 1) || bulletHits(b, sim)) continue;
     bullets[kept++] = b;
   }
   bullets.length = kept;
 }
 
 /** Applies what the bullet touches; true if that uses it up. */
-function bulletHits(b: Bullet, state: SimState, rocks: readonly Rock[]): boolean {
+function bulletHits(b: Bullet, { rocks, state, stats }: Sim): boolean {
   const { sub, enemies, events } = state;
   if (b.kind === 'test') {
     if (!near(b, sub, BALANCE.sub.radius + BALANCE.testBullets.radius)) return false;
@@ -379,7 +386,7 @@ function bulletHits(b: Bullet, state: SimState, rocks: readonly Rock[]): boolean
   const index = enemies.findIndex((e) => near(b, e, BALANCE.enemies[e.kind].radius + radius));
   if (index < 0) return false;
   const enemy = enemies[index]!;
-  enemy.health -= BALANCE.torpedo.damage;
+  enemy.health -= stats.attack;
   if (enemy.health > 0) {
     events.push({ type: 'hit', x: b.x, y: b.y });
   } else {
@@ -443,11 +450,11 @@ function moveCoins(state: SimState): void {
 }
 
 /** GDD §4.1: the boat fires by itself, always in the direction of travel. */
-function fire(state: SimState): void {
+function fire({ state, stats }: Sim): void {
   state.cooldown -= DT;
   if (state.cooldown > 1e-9) return;
-  const { interval, speed, muzzle } = BALANCE.torpedo;
-  state.cooldown += interval;
+  const { speed, muzzle } = BALANCE.torpedo;
+  state.cooldown += 1 / stats.fireRate;
   const cos = Math.cos(state.camera.heading);
   const sin = Math.sin(state.camera.heading);
   const x = state.sub.x + cos * muzzle;

@@ -2,10 +2,10 @@
 
 ```
 src/
-  core/      pure rules: rail, simulation, level data, seeded RNG, balance numbers
+  core/      pure rules: rail, simulation, levels, stats, upgrades, unlocking, seeded RNG, balance numbers
   render/    three.js view: submarine, bullets, scenery; reads state only
   app/       input, saving, debug API, frame statistics
-  ui/        HUD and dialogs in the DOM, styles
+  ui/        HUD in the DOM, styles; menus/ holds the React menus (map, shop, dialogs)
   content/   German texts
   main.ts    boot and game loop
 e2e/         Playwright tests (desktop and landscape phone)
@@ -29,7 +29,7 @@ scroll direction.
 
 Enemies, rocks and coin trails are placed by distance along the rail and by their offset to the left
 of the direction of travel. `level.test.ts` checks every level: no enemy appears around a turn, no
-coin lies inside rock, a test bot (`core/testing/bot.ts`) can win it without upgrades, and doing
+coin lies inside rock, a test bot (`core/testing/bot.ts`) can win it with the upgrades expected by then, and doing
 nothing loses it. Add new levels to that test.
 
 ## Events and effects
@@ -49,7 +49,20 @@ page is hidden.
 level therefore gets fitting walls without extra work. These rocks are decoration. The ones that hurt
 are level data and drawn by `createObstacles`.
 
+## Stats, upgrades and unlocking
+
+- `stats.ts`: `computeStats(modifiers)` turns all modifiers into the boat's values (ADR-0006). A dive
+  gets them once, at its start.
+- `upgrades.ts`: the shop's offers and prices, and their modifiers.
+- `progress.ts`: what is unlocked. To gate a new feature, add it to `FEATURES` with its conditions and
+  add its explanation to `de.features`. A new kind of condition goes into `Condition` and `meets`.
+- `app/tips.ts`: first-time hints during a dive.
+
+## Menus (`src/ui/menus/`)
+
+`main.ts` decides which screen is open and calls the function from `createMenus` with the screen and
+the progress. The React components keep no state of their own, and React does no work during a dive.
+
 ## Planned structure
 
-- Stats with modifiers for upgrades, skills and gems: ADR-0006 (M2).
 - Skill points from defeated bosses: ADR-0007 (M3).

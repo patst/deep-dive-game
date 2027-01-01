@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { collectPageErrors, getState, openGame, startGame } from './helpers';
+import { expect, test } from '@playwright/test';
+import { collectPageErrors, getSave, getState, openGame, openWithSave, startGame } from './helpers';
 
 test('starts without errors, scrolls and fires', async ({ page, isMobile }) => {
   const errors = collectPageErrors(page);
@@ -54,33 +54,52 @@ test('turns from sideways to downwards', async ({ page }) => {
   expect((await getState(page)).camera.x).toBeCloseTo(before.x);
 });
 
-const savedCoins = (page: Page) =>
-  page.evaluate(() => {
-    const raw = localStorage.getItem('deep-dive-save');
-    return raw ? (JSON.parse(raw) as { coins: number }).coins : 0;
-  });
-
 test('keeps the coins after a loss and a reload', async ({ page }) => {
   await startGame(page, 'start=180&health=1');
   await expect(page.getByTestId('panel-lost')).toBeVisible({ timeout: 25_000 });
-  const { coinsCollected, status } = await getState(page);
-  expect(status).toBe('lost');
+  const { coinsCollected } = await getState(page);
   expect(coinsCollected).toBeGreaterThan(0);
-  expect(await savedCoins(page)).toBe(coinsCollected);
+  expect((await getSave(page)).coins).toBe(coinsCollected);
   await openGame(page);
-  await expect(page.getByTestId('panel-start')).toContainText(`${coinsCollected} Münze`);
+  await expect(page.getByTestId('purse')).toHaveText(String(coinsCollected));
 });
 
-test('wins at the end, remembers it and can dive again', async ({ page }) => {
-  await startGame(page, 'start=403');
+test('winning level 1 explains the shop and opens level 2', async ({ page }) => {
+  await openGame(page, 'start=403');
+  await expect(page.getByTestId('dive-2')).toBeDisabled();
+  await expect(page.getByTestId('shop')).toHaveCount(0);
+  await page.getByTestId('dive-1').click();
   await expect(page.getByTestId('panel-won')).toBeVisible({ timeout: 15_000 });
-  const again = page.getByTestId('again');
-  expect((await again.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-  await again.click();
-  await expect(page.getByTestId('panel-won')).toBeHidden();
-  expect((await getState(page)).distance).toBeLessThan(50);
+  await page.getByTestId('menu').click();
+  await expect(page.getByTestId('panel-feature')).toContainText('Werft');
+  await page.getByTestId('feature-shop').click();
+  await expect(page.getByTestId('upgrade-health')).toBeVisible();
+  await expect(page.getByTestId('upgrade-attack')).toHaveCount(0);
+  await page.getByTestId('back').click();
+  await expect(page.getByTestId('panel-map')).toBeVisible(); // explained only once
+  await page.getByTestId('dive-2').click();
+  await expect.poll(async () => (await getState(page)).tick).toBeGreaterThan(5);
+});
+
+test('an upgrade costs coins, lasts and changes the boat', async ({ page }) => {
+  await openWithSave(page, { version: 2, coins: 100, seen: ['shop'] });
+  await page.getByTestId('shop').click();
+  const buy = page.getByTestId('buy-health');
+  expect((await buy.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await buy.click();
+  await expect(page.getByTestId('purse')).toHaveText('40');
+  await expect(buy).toBeDisabled();
   await openGame(page);
-  await expect(page.getByTestId('panel-start')).toContainText('geschafft');
+  await expect(page.getByTestId('purse')).toHaveText('40');
+  await page.getByTestId('dive-1').click();
+  await expect(page.getByTestId('health')).toHaveText('♥♥♥♥');
+});
+
+test('explains a new enemy once', async ({ page }) => {
+  await openWithSave(page, { version: 2, seen: ['tip:fish', 'tip:rock'] }, 'start=50');
+  await page.getByTestId('dive-1').click();
+  await expect(page.getByTestId('hint')).toContainText('Seeminen', { timeout: 15_000 });
+  expect((await getSave(page)).seen).toContain('tip:mine');
 });
 
 test('pauses, resumes and quits without losing coins', async ({ page }) => {
@@ -99,8 +118,8 @@ test('pauses, resumes and quits without losing coins', async ({ page }) => {
   await pause.click();
   const { coinsCollected } = await getState(page);
   await page.getByTestId('quit').click();
-  await expect(page.getByTestId('panel-start')).toBeVisible();
-  expect(await savedCoins(page)).toBe(coinsCollected);
+  await expect(page.getByTestId('panel-map')).toBeVisible();
+  expect((await getSave(page)).coins).toBe(coinsCollected);
 });
 
 test('keeps the coins when the page is closed during a dive', async ({ page }) => {
@@ -109,7 +128,7 @@ test('keeps the coins when the page is closed during a dive', async ({ page }) =
     .poll(async () => (await getState(page)).coinsCollected, { timeout: 15_000 })
     .toBeGreaterThan(0);
   await page.reload();
-  expect(await savedCoins(page)).toBeGreaterThan(0);
+  expect((await getSave(page)).coins).toBeGreaterThan(0);
 });
 
 test('shows the frame rate with the bullet test load', async ({ page }) => {

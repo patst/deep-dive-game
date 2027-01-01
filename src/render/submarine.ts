@@ -47,8 +47,6 @@ export class Submarine {
     add(this.propeller, new THREE.BoxGeometry(0.08, 1, 0.2), metal, 0, 0, 0);
     add(this.propeller, new THREE.BoxGeometry(0.08, 0.2, 1), metal, 0, 0, 0);
     this.hull.add(this.propeller);
-    // Turned a little towards the camera, so the shape reads as 3D.
-    this.hull.rotation.x = 0.25;
     this.object.add(this.hull);
   }
 
@@ -56,7 +54,10 @@ export class Submarine {
   update(x: number, y: number, heading: number, pitch: number, dt: number): void {
     this.object.position.set(x, y, 0);
     const ease = 1 - Math.exp(-dt * 10);
-    this.hull.rotation.z += (pitch - this.hull.rotation.z) * ease;
+    // Rolls over while turning to the left, so the tower never points down.
+    const roll = Math.PI * THREE.MathUtils.smoothstep(-Math.cos(heading), 0, 0.8);
+    this.hull.rotation.x = 0.25 * Math.cos(roll) + roll;
+    this.hull.rotation.z += (pitch * Math.cos(roll) - this.hull.rotation.z) * ease;
     this.object.rotation.z = heading;
     this.propeller.rotation.x += dt * 14;
   }

@@ -2,7 +2,9 @@
 
 ## Open
 
-_None right now._
+| #   | Question                                     | Recommendation                                                                                                    |
+| --- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Q9  | What unlocks new features: levels or bosses? | Both, per feature: levels won for the basics (built in M2), defeated bosses for skills. The code supports either. |
 
 ## Resolved
 
