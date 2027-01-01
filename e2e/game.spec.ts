@@ -82,7 +82,7 @@ test('winning level 1 explains the shop and opens level 2', async ({ page }) => 
 });
 
 test('an upgrade costs coins, lasts and changes the boat', async ({ page }) => {
-  await openWithSave(page, { version: 2, coins: 100, seen: ['shop'] });
+  await openWithSave(page, { version: 3, coins: 100, seen: ['shop'] });
   await page.getByTestId('shop').click();
   const buy = page.getByTestId('buy-health');
   expect((await buy.boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -96,10 +96,47 @@ test('an upgrade costs coins, lasts and changes the boat', async ({ page }) => {
 });
 
 test('explains a new enemy once', async ({ page }) => {
-  await openWithSave(page, { version: 2, seen: ['tip:fish', 'tip:rock'] }, 'start=50');
+  await openWithSave(page, { version: 3, seen: ['tip:fish', 'tip:rock'] }, 'start=50');
   await page.getByTestId('dive-1').click();
   await expect(page.getByTestId('hint')).toContainText('Seeminen', { timeout: 15_000 });
   expect((await getSave(page)).seen).toContain('tip:mine');
+});
+
+const BOSS_READY = {
+  version: 3,
+  levelsWon: ['reef-and-trench', 'chimney'],
+  upgrades: { attack: 5, fireRate: 5 },
+  seen: ['shop', 'attack'],
+} as const;
+
+test('the first victory over the boss gives a skill point', async ({ page }) => {
+  test.slow();
+  const save = { ...BOSS_READY, levelsWon: [...BOSS_READY.levelsWon], seen: [...BOSS_READY.seen] };
+  await openWithSave(page, save, 'start=9999&health=30');
+  await expect(page.getByTestId('skill-points')).toHaveCount(0);
+  await page.getByTestId('dive-3').click();
+  await expect(page.getByTestId('boss')).toContainText('Anglerfisch');
+  await expect(page.getByTestId('hint')).toContainText('Angel');
+  await expect(page.getByTestId('panel-won')).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId('panel-won')).toContainText('1 Fähigkeitspunkt');
+  expect((await getSave(page)).bossesDefeated).toEqual(['anglerfish']);
+  await page.getByTestId('menu').click();
+  await expect(page.getByTestId('skill-points')).toHaveText('✦ 1');
+});
+
+test('a later victory over the boss gives coins, but no skill point', async ({ page }) => {
+  test.slow();
+  const levelsWon = [...BOSS_READY.levelsWon, 'deep-sea'];
+  const save = { ...BOSS_READY, levelsWon, seen: [...BOSS_READY.seen] };
+  await openWithSave(page, { ...save, bossesDefeated: ['anglerfish'] }, 'start=9999&health=30');
+  await page.getByTestId('dive-3').click();
+  await expect(page.getByTestId('panel-won')).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId('panel-won')).toContainText('60 Münzen');
+  await expect(page.getByTestId('panel-won')).not.toContainText('Fähigkeitspunkt');
+  const { coinsCollected } = await getState(page);
+  expect((await getSave(page)).coins).toBe(coinsCollected + 60);
+  await page.getByTestId('menu').click();
+  await expect(page.getByTestId('skill-points')).toHaveText('✦ 1');
 });
 
 test('pauses, resumes and quits without losing coins', async ({ page }) => {

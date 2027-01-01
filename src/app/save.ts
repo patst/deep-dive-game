@@ -1,14 +1,14 @@
 import { UPGRADES, type Progress } from '../core';
 
-/** Progress kept between visits (ADR-0007). Version 2 (M2) added `upgrades` and `seen`. */
+/** Progress kept between visits (ADR-0007). Version 2 (M2) added `upgrades` and `seen`, 3 (M3) `bossesDefeated`. */
 export interface SaveData extends Progress {
-  version: 2;
+  version: 3;
 }
 
 /** The part of `Storage` that is needed; tests pass their own. */
 export type SaveStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
-const VERSION = 2;
+const VERSION = 3;
 
 /** On PR previews the key carries the PR number, so a preview never touches the real save. */
 export function saveKey(path: string): string {
@@ -42,7 +42,14 @@ export class SaveStore {
 
   /** `writable` is false for a save from a newer version of the game: never overwrite that. */
   private read(): { data: SaveData; writable: boolean } {
-    const empty: SaveData = { version: VERSION, coins: 0, levelsWon: [], upgrades: {}, seen: [] };
+    const empty: SaveData = {
+      version: VERSION,
+      coins: 0,
+      levelsWon: [],
+      bossesDefeated: [],
+      upgrades: {},
+      seen: [],
+    };
     try {
       const raw = this.storage?.getItem(this.key);
       if (!raw) return { data: empty, writable: true };
@@ -50,13 +57,16 @@ export class SaveStore {
       if (typeof saved.version === 'number' && saved.version > VERSION) {
         return { data: empty, writable: false };
       }
-      // Version 1 only lacks the newer fields, which then keep their empty values.
-      const { coins, levelsWon, upgrades, seen } = saved;
+      // Older versions only lack the newer fields, which then keep their empty values.
+      const { coins, levelsWon, bossesDefeated, upgrades, seen } = saved;
       if (typeof coins === 'number' && Number.isFinite(coins)) {
         empty.coins = Math.max(0, Math.floor(coins));
       }
       if (Array.isArray(levelsWon)) {
         empty.levelsWon = levelsWon.filter((id) => typeof id === 'string');
+      }
+      if (Array.isArray(bossesDefeated)) {
+        empty.bossesDefeated = bossesDefeated.filter((id) => typeof id === 'string');
       }
       if (Array.isArray(seen)) empty.seen = seen.filter((id) => typeof id === 'string');
       for (const { id, steps } of UPGRADES) {

@@ -1,4 +1,5 @@
 export * from './balance';
+export * from './boss';
 export * from './level';
 export * from './progress';
 export * from './rail';

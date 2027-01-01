@@ -63,6 +63,13 @@ are level data and drawn by `createObstacles`.
 `main.ts` decides which screen is open and calls the function from `createMenus` with the screen and
 the progress. The React components keep no state of their own, and React does no work during a dive.
 
-## Planned structure
+## Bosses
 
-- Skill points from defeated bosses: ADR-0007 (M3).
+- A level with `boss` ends in a fight: the camera stops at the end of the rail and `sim.ts` creates
+  the boss. The last stretch must go to the right; `level.test.ts` checks that.
+- `boss.ts` only moves the boss and decides when an attack starts. `sim.ts` carries the attack out.
+- `bossView.ts` draws it. To add a boss: its numbers in `BALANCE.bosses`, its name in `de.bosses`, and
+  its own attacks and model. Until there is a second one, both exist for the anglerfish only.
+- `recordVictory` in `progress.ts` is the only place that gives rewards. `skillPoints` calculates the
+  points from the defeated bosses (ADR-0007).
+- For testing, `?start=9999` begins right at the boss, e.g. with `&health=30`.

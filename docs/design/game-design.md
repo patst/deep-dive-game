@@ -49,9 +49,25 @@ Health starts at 3 and is shown as hearts. At zero the level is lost and starts 
 checkpoints. `[Decided]` After every loss of health the boat blinks and can't be hurt for 1.5 s.
 `[Proposed]`
 
-### 4.3 Bosses (M3) `[Decided]`
+### 4.3 Bosses
 
-Some levels end with a boss.
+Some levels end with a boss. `[Decided]` The camera slows down and stops, the boss swims in, and the
+level is won by defeating it. A bar at the top shows its health. Losing restarts the whole
+level (§4.2). `[Proposed]`
+
+**Anglerfish**, at the end of level 3. `[Decided]` Its lure glows before every attack, in a colour of its
+own. The attacks always come in this order. Numbers `[Proposed]`.
+
+| Lure  | Attack                                                           | How to avoid it                      |
+| ----- | ---------------------------------------------------------------- | ------------------------------------ |
+| Pink  | A fan of 5 shots around the boat                                 | Slip through a gap                   |
+| Green | Calls 3 piranhas; they drop no coins, so waiting doesn't pay off | Shoot or dodge them                  |
+| Red   | Takes aim at the boat, holds still for 0.5 s, then dashes        | Move up or down when it stops aiming |
+
+- It takes 150 damage; about 40 seconds with the upgrades expected by then, 10 with all of them (test bot).
+- Touching it costs 1 health.
+- From half health on it turns reddish, rests for a shorter time and shoots 7 shots.
+- Reward: 1 skill point for the first victory, 60 coins for every later one.
 
 ### 4.4 Enemies
 
@@ -110,16 +126,16 @@ skills (M3, M4). `[Proposed]`
 | Attack power | Winning level 2, right before enemies get tougher           |
 
 - A dialog explains each new feature once, before the map or the next dive.
-- During a dive, a short hint explains each enemy and rock the first time it comes into view.
+- During a dive, a short hint explains each enemy, boss and rock the first time it comes into view.
 - What has been explained stays unlocked.
 
 ### 5.3 Levels
 
-| #   | Name            | Directions                    | New                                  |
-| --- | --------------- | ----------------------------- | ------------------------------------ |
-| 1   | Riff und Graben | right, down, right            | Introduction; difficulty `[Decided]` |
-| 2   | Der Kamin       | right, down, right, up, right | The way up, more enemies at once     |
-| 3   | Die Tiefsee     | down, left, down, right       | Tougher enemies, the way left        |
+| #   | Name            | Directions                    | New                                           |
+| --- | --------------- | ----------------------------- | --------------------------------------------- |
+| 1   | Riff und Graben | right, down, right            | Introduction; difficulty `[Decided]`          |
+| 2   | Der Kamin       | right, down, right, up, right | The way up, more enemies at once              |
+| 3   | Die Tiefsee     | down, left, down, right       | Tougher enemies, the way left, the first boss |
 
 ## 6. Look
 
@@ -136,3 +152,4 @@ Stylised low-poly 3D, built in code for now. Water gets darker with depth. `[Pro
 | 2027-01-01 | Submarine as the vehicle; all recommended answers Q1–Q8 accepted (open-questions.md)         |
 | 2027-01-01 | Health starts at 3 instead of 10: level 1 was too easy to lose; its enemies stay as they are |
 | 2027-01-01 | New features are unlocked by progression and explained                                       |
+| 2027-01-01 | The first boss is an anglerfish at the end of level 3                                        |

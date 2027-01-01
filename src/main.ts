@@ -12,11 +12,13 @@ import {
   createSim,
   featureToExplain,
   isLevelOpen,
+  recordVictory,
   LEVELS,
   stepSim,
   turnAt,
   upgradeModifiers,
   type LevelDef,
+  type Reward,
 } from './core';
 import { WorldView } from './render/worldView';
 import { Hud } from './ui/hud';
@@ -28,6 +30,8 @@ const TURN_NOTICE = 8;
 const TIP_SECONDS = 4;
 /** The last explosion stays visible for a moment before the result appears. */
 const RESULT_DELAY = 0.9;
+const BOSS_RESULT_DELAY = 1.8;
+const NO_REWARD: Reward = { skillPoints: 0, coins: 0 };
 
 /** Fixed-tick game loop (ADR-0003): input → ticks → draw, interpolated between ticks. */
 function boot(canvas: HTMLCanvasElement, hudRoot: HTMLElement): void {
@@ -62,6 +66,7 @@ function boot(canvas: HTMLCanvasElement, hudRoot: HTMLElement): void {
   let bank = new RunBank(store);
   let phase: 'menu' | 'diving' | 'paused' = 'menu';
   let overFor = 0;
+  let reward = NO_REWARD;
   let tip: { text: string; left: number } | null = null;
   let seen: readonly string[] = [];
 
@@ -69,6 +74,7 @@ function boot(canvas: HTMLCanvasElement, hudRoot: HTMLElement): void {
     sim = newSim(level);
     bank = new RunBank(store);
     overFor = 0;
+    reward = NO_REWARD;
     view.reset(level, sim);
   };
   const dive = (def: LevelDef) => {
@@ -144,14 +150,14 @@ function boot(canvas: HTMLCanvasElement, hudRoot: HTMLElement): void {
     bank.deposit(sim.state.coinsCollected);
     if (sim.state.status !== 'won') return;
     store.update((data) => {
-      if (!data.levelsWon.includes(level.id)) data.levelsWon.push(level.id);
+      reward = recordVictory(data, level);
     });
   };
   const showResult = () => {
     const { status, coinsCollected } = sim.state;
     if (status === 'playing') return;
     phase = 'menu';
-    show({ name: status, collected: coinsCollected });
+    show({ name: status, collected: coinsCollected, reward });
   };
   const updateTip = (dt: number) => {
     if (tip) {
@@ -213,11 +219,13 @@ function boot(canvas: HTMLCanvasElement, hudRoot: HTMLElement): void {
       updateTip(dt);
       if (state.status !== 'playing') {
         overFor += dt;
-        if (overFor >= RESULT_DELAY) showResult();
+        const delay = state.boss && state.status === 'won' ? BOSS_RESULT_DELAY : RESULT_DELAY;
+        if (overFor >= delay) showResult();
       }
     }
     // A paused picture stands still, effects included.
     view.render(state, accumulator / tick, phase === 'paused' ? 0 : dt);
+    const { boss } = state;
     hud.update({
       health: state.sub.health,
       maxHealth: state.sub.maxHealth,
@@ -225,6 +233,7 @@ function boot(canvas: HTMLCanvasElement, hudRoot: HTMLElement): void {
       depth: Math.round(Math.max(0, level.startDepth - state.sub.y)),
       turn: turnAt(rail, state.distance, TURN_NOTICE),
       tip: tip?.text ?? null,
+      boss: boss && { name: de.bosses[boss.kind], share: boss.health / boss.maxHealth },
       hintOnTop: Math.sin(state.camera.heading) > 0.5,
     });
     if (stats.add(elapsed) && state.testBullets > 0) {

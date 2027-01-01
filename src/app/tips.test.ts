@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { createSim, LEVEL_1, stepSim } from '../core';
+import { createSim, LEVEL_1, LEVEL_3, stepSim } from '../core';
 import { tipInView, tipKey } from './tips';
 
 it('explains each new thing once, when it comes into view (GDD §5.2)', () => {
@@ -12,4 +12,10 @@ it('explains each new thing once, when it comes into view (GDD §5.2)', () => {
     if (tip) seen.push(tipKey(tip));
   }
   expect(seen).toEqual(['tip:fish', 'tip:mine', 'tip:rock', 'tip:puffer']);
+});
+
+it('explains the boss when it shows up (GDD §4.3)', () => {
+  const sim = createSim(LEVEL_3, { start: Infinity });
+  while (!tipInView(sim, [])) stepSim(sim, { moveX: 0, moveY: 0, dragX: 0, dragY: 0 });
+  expect(tipInView(sim, [])).toBe('boss');
 });

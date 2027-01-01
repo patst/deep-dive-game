@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { SimEvent } from '../core';
 import { Swarm } from './instances';
 
-const MAX = 240;
+const MAX = 320;
 
 interface Speck {
   x: number;
@@ -27,6 +27,13 @@ const BURSTS: Record<
     size: 0.34,
     life: 0.55,
     colors: [0xffffff, 0xbdf3ff, 0xffb36b],
+  },
+  bossDefeated: {
+    count: 110,
+    speed: 14,
+    size: 0.7,
+    life: 1.5,
+    colors: [0xffffff, 0xbdf3ff, 0xffb36b, 0xa05a9a],
   },
   hurt: { count: 12, speed: 6, size: 0.26, life: 0.5, colors: [0xff5a4a, 0xffd0a0] },
   hit: { count: 3, speed: 4, size: 0.18, life: 0.25, colors: [0xfff3c4] },

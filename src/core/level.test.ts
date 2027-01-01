@@ -13,7 +13,8 @@ const EXPECTED: UpgradeLevels[] = [{}, {}, { health: 2, fireRate: 2, attack: 1 }
 function play(level: LevelDef, seed: number, upgrades: UpgradeLevels) {
   const sim = createSim(level, { seed, stats: computeStats(upgradeModifiers(upgrades)) });
   const bot = createBot();
-  while (sim.state.status === 'playing') stepSim(sim, bot(sim));
+  const limit = 5 * 60 * 60; // five minutes
+  while (sim.state.status === 'playing' && sim.state.tick < limit) stepSim(sim, bot(sim));
   return sim.state;
 }
 
@@ -21,6 +22,10 @@ describe.each([...LEVELS])('level $id', (level) => {
   it('lets no enemy appear during a turn or right before one (GDD §3.2)', () => {
     const { rail, spawns } = createSim(level);
     for (const { at } of spawns) expect(turnAt(rail, at, 10), `spawn at ${at}`).toBeNull();
+  });
+
+  it('ends to the right if it has a boss', () => {
+    if (level.boss) expect(level.segments.at(-1)!.direction).toBe('right');
   });
 
   it('places everything inside the play area', () => {

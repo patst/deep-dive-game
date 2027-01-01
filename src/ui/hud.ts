@@ -11,6 +11,8 @@ export interface HudView {
   tip: string | null;
   /** On the way up the boat is at the bottom, so the hint moves to the top. */
   hintOnTop: boolean;
+  /** `share` of its health that is left, 0 to 1. */
+  boss: { name: string; share: number } | null;
 }
 
 /** In-game display, updated directly in the DOM (ADR-0002). Only writes what has changed. */
@@ -20,6 +22,9 @@ export class Hud {
   private readonly coins: HTMLElement;
   private readonly depth: HTMLElement;
   private readonly hint: HTMLElement;
+  private readonly boss: HTMLElement;
+  private readonly bossName: HTMLElement;
+  private readonly bossHealth: HTMLElement;
   private readonly flash: HTMLElement;
   private readonly load: HTMLElement;
 
@@ -32,6 +37,9 @@ export class Hud {
     this.coins = add(this.game, 'coins');
     this.coins.setAttribute('role', 'img');
     this.depth = add(this.game, 'depth');
+    this.boss = add(this.game, 'boss');
+    this.bossName = add(this.boss, 'boss-name');
+    this.bossHealth = add(add(this.boss, 'boss-bar'), 'boss-health');
     this.hint = add(this.game, 'hint');
     this.hint.setAttribute('role', 'status');
     const pause = document.createElement('button');
@@ -61,6 +69,12 @@ export class Hud {
       this.coins.setAttribute('aria-label', de.coins(view.coins));
     }
     setText(this.depth, de.depth(view.depth));
+    this.boss.hidden = view.boss === null;
+    if (view.boss) {
+      setText(this.bossName, view.boss.name);
+      const width = `${(view.boss.share * 100).toFixed(1)}%`;
+      if (this.bossHealth.style.width !== width) this.bossHealth.style.width = width;
+    }
     setText(this.hint, view.turn ? de.turn[view.turn] : (view.tip ?? ''));
     this.hint.classList.toggle('top', view.hintOnTop);
     this.hint.classList.toggle('turn', view.turn !== null);

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BALANCE, type EnemyKind, type SimState } from '../core';
-import { merge, part, Swarm } from './instances';
+import { eyes, merge, part, Swarm } from './instances';
 
 const MAX_PER_KIND = 48;
 const FLASH_SECONDS = 0.09;
@@ -65,20 +65,6 @@ export class Creatures {
     }
     for (const swarm of Object.values(this.swarms)) swarm.end();
   }
-}
-
-function eyes(x: number, y: number, z: number, size: number): THREE.BufferGeometry[] {
-  return [-1, 1].flatMap((side) => [
-    part(new THREE.IcosahedronGeometry(size, 1).translate(x, y, side * z), 0xffffff),
-    part(
-      new THREE.IcosahedronGeometry(size * 0.55, 1).translate(
-        x + size * 0.45,
-        y,
-        side * (z + size * 0.6),
-      ),
-      0x14202b,
-    ),
-  ]);
 }
 
 function fish(): THREE.BufferGeometry {
