@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { RunBank, saveKey, SaveStore, type SaveStorage } from './save';
 
-const EMPTY = { version: 3, coins: 0, levelsWon: [], bossesDefeated: [], upgrades: {}, seen: [] };
+const EMPTY = {
+  version: 4,
+  coins: 0,
+  levelsWon: [],
+  bossesDefeated: [],
+  upgrades: {},
+  skills: [],
+  seen: [],
+};
 
 function memory(initial?: string) {
   const values = new Map<string, string>();
@@ -53,6 +61,15 @@ describe('save (ADR-0007)', () => {
       levelsWon: ['deep-sea'],
       seen: ['shop'],
     });
+  });
+
+  it('takes over a save from version 3 and keeps skills that the points pay for', () => {
+    const boss = '"bossesDefeated":["anglerfish"]';
+    const load = (raw: string) => new SaveStore(memory(raw).storage, 'k').load();
+    expect(load(`{"version":3,${boss}}`)).toEqual({ ...EMPTY, bossesDefeated: ['anglerfish'] });
+    expect(load(`{"version":4,${boss},"skills":["x","sonar"]}`).skills).toEqual(['sonar']);
+    expect(load(`{"version":4,${boss},"skills":["shield","sonar"]}`).skills).toEqual(['shield']);
+    expect(load('{"version":4,"skills":["sonar"]}').skills).toEqual([]);
   });
 
   it('keeps upgrades and ignores impossible ones', () => {

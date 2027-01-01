@@ -5,6 +5,7 @@ import { Creatures } from './creatures';
 import { Effects } from './effects';
 import { Swarm } from './instances';
 import { createObstacles, createRock, Plankton } from './scenery';
+import { SkillEffects } from './skillEffects';
 import { Submarine } from './submarine';
 
 const FOV = 40;
@@ -29,7 +30,9 @@ export class WorldView {
   private readonly creatures = new Creatures();
   private readonly boss = new BossView();
   private readonly effects = new Effects();
+  private readonly skills = new SkillEffects();
   private readonly torpedoes: Swarm;
+  private readonly seekers: Swarm;
   private readonly bullets: Swarm;
   private readonly coins: Swarm;
   private readonly matrix = new THREE.Matrix4();
@@ -52,6 +55,8 @@ export class WorldView {
     const glow = (color: number) => new THREE.MeshBasicMaterial({ color, fog: false });
     const torpedo = new THREE.CapsuleGeometry(0.16, 0.6, 3, 8).rotateZ(Math.PI / 2);
     this.torpedoes = new Swarm(torpedo, glow(0xffe08a), 64);
+    const rocket = new THREE.ConeGeometry(0.42, 1.5, 8).rotateZ(-Math.PI / 2);
+    this.seekers = new Swarm(rocket, glow(0x8dff7a), 8);
     const ball = new THREE.IcosahedronGeometry(BALANCE.enemyBullet.radius, 1);
     this.bullets = new Swarm(ball, glow(0xff5fa2), maxTestBullets + 128);
     const coin = new THREE.CylinderGeometry(0.42, 0.42, 0.14, 14).rotateX(Math.PI / 2);
@@ -66,7 +71,9 @@ export class WorldView {
       this.creatures.object,
       this.boss.object,
       this.effects.object,
+      this.skills.object,
       this.torpedoes.mesh,
+      this.seekers.mesh,
       this.bullets.mesh,
       this.coins.mesh,
     );
@@ -93,10 +100,14 @@ export class WorldView {
     // Prepares the boss's shaders now instead of in the middle of the dive.
     if (level.boss) this.renderer.compile(this.boss.object, this.camera, this.scene);
     this.effects.reset();
+    this.skills.reset();
   }
 
   show(events: readonly SimEvent[]): void {
-    for (const event of events) this.effects.burst(event);
+    for (const event of events) {
+      this.effects.burst(event);
+      this.skills.show(event);
+    }
   }
 
   render(state: SimState, alpha: number, dt: number): void {
@@ -132,23 +143,25 @@ export class WorldView {
     this.creatures.update(state, alpha, dt);
     this.boss.update(state.boss, alpha, dt);
     this.effects.update(dt);
+    const { position } = this.submarine.object;
+    this.skills.update(state, position.x, position.y, dt);
     this.placeBullets(state, alpha);
     this.placeCoins(state, alpha, x, y);
     this.renderer.render(this.scene, this.camera);
   }
 
   private placeBullets(state: SimState, alpha: number): void {
-    this.torpedoes.begin();
-    this.bullets.begin();
+    const swarms = [this.torpedoes, this.seekers, this.bullets];
+    for (const swarm of swarms) swarm.begin();
     for (const b of state.bullets) {
-      const torpedo = b.kind === 'torpedo';
-      if (torpedo) this.matrix.makeRotationZ(Math.atan2(b.vy, b.vx));
-      else this.matrix.identity();
+      const swarm =
+        b.kind === 'torpedo' ? this.torpedoes : b.kind === 'seeker' ? this.seekers : this.bullets;
+      if (swarm === this.bullets) this.matrix.identity();
+      else this.matrix.makeRotationZ(Math.atan2(b.vy, b.vx));
       this.matrix.setPosition(lerp(b.px, b.x, alpha), lerp(b.py, b.y, alpha), 0);
-      (torpedo ? this.torpedoes : this.bullets).add(this.matrix);
+      swarm.add(this.matrix);
     }
-    this.torpedoes.end();
-    this.bullets.end();
+    for (const swarm of swarms) swarm.end();
   }
 
   private placeCoins(state: SimState, alpha: number, x: number, y: number): void {

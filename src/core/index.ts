@@ -5,5 +5,6 @@ export * from './progress';
 export * from './rail';
 export * from './rng';
 export * from './sim';
+export * from './skills';
 export * from './stats';
 export * from './upgrades';

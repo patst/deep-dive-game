@@ -1,5 +1,6 @@
 import { de } from '../content/de';
-import type { Direction } from '../core';
+import type { Direction, SkillId } from '../core';
+import { SKILL_ICONS } from './skillIcons';
 
 export interface HudView {
   health: number;
@@ -13,6 +14,8 @@ export interface HudView {
   hintOnTop: boolean;
   /** `share` of its health that is left, 0 to 1. */
   boss: { name: string; share: number } | null;
+  /** In the order of `showSkills`; `charge` from 0 (just used) to 1 (ready). */
+  skills: { charge: number; active: boolean }[];
 }
 
 /** In-game display, updated directly in the DOM (ADR-0002). Only writes what has changed. */
@@ -25,10 +28,15 @@ export class Hud {
   private readonly boss: HTMLElement;
   private readonly bossName: HTMLElement;
   private readonly bossHealth: HTMLElement;
+  private readonly skills: HTMLElement;
   private readonly flash: HTMLElement;
   private readonly load: HTMLElement;
 
-  constructor(root: HTMLElement, onPause: () => void) {
+  constructor(
+    root: HTMLElement,
+    onPause: () => void,
+    private readonly onSkill: (id: SkillId) => void,
+  ) {
     this.flash = add(root, 'flash');
     this.game = add(root, 'game');
     this.game.hidden = true;
@@ -40,6 +48,7 @@ export class Hud {
     this.boss = add(this.game, 'boss');
     this.bossName = add(this.boss, 'boss-name');
     this.bossHealth = add(add(this.boss, 'boss-bar'), 'boss-health');
+    this.skills = add(this.game, 'skills-bar');
     this.hint = add(this.game, 'hint');
     this.hint.setAttribute('role', 'status');
     const pause = document.createElement('button');
@@ -59,6 +68,33 @@ export class Hud {
     this.game.hidden = !visible;
   }
 
+  /** One button for each skill on board (GDD §5.4). */
+  showSkills(ids: readonly SkillId[]): void {
+    this.skills.replaceChildren(
+      ...ids.map((id, i) => {
+        const button = document.createElement('button');
+        button.className = 'skill';
+        button.dataset.testid = `skill-${id}`;
+        button.setAttribute('aria-label', de.skills.use(de.skill[id].name));
+        // Reacts to the touch itself, also while another finger steers, and never takes the focus
+        // from the game. Clicks without a pointer come from assistive technology.
+        button.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          this.onSkill(id);
+        });
+        button.addEventListener('mousedown', (e) => e.preventDefault());
+        button.addEventListener('click', (e) => {
+          if (e.detail === 0) this.onSkill(id);
+        });
+        button.innerHTML = `<svg class="icon" viewBox="0 0 24 24"><path d="${SKILL_ICONS[id]}"/></svg>`;
+        const key = document.createElement('kbd');
+        key.textContent = String(i + 1);
+        button.append(key);
+        return button;
+      }),
+    );
+  }
+
   update(view: HudView): void {
     const lost = view.maxHealth - view.health;
     if (setText(this.health, '♥'.repeat(view.health) + '♡'.repeat(lost))) {
@@ -75,6 +111,16 @@ export class Hud {
       const width = `${(view.boss.share * 100).toFixed(1)}%`;
       if (this.bossHealth.style.width !== width) this.bossHealth.style.width = width;
     }
+    view.skills.forEach(({ charge, active }, i) => {
+      const button = this.skills.children[i] as HTMLElement | undefined;
+      if (!button) return;
+      const percent = `${Math.floor(charge * 100)}%`;
+      if (button.style.getPropertyValue('--charge') !== percent) {
+        button.style.setProperty('--charge', percent);
+      }
+      button.classList.toggle('ready', charge >= 1);
+      button.classList.toggle('active', active);
+    });
     setText(this.hint, view.turn ? de.turn[view.turn] : (view.tip ?? ''));
     this.hint.classList.toggle('top', view.hintOnTop);
     this.hint.classList.toggle('turn', view.turn !== null);

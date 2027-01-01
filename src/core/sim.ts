@@ -3,6 +3,7 @@ import { createBoss, isAngry, stepBoss, type Boss, type BossKind } from './boss'
 import { COIN_GAP, type EnemyKind, type LevelDef } from './level';
 import { buildRail, sampleRail, turnAt, type Rail } from './rail';
 import { createRng, nextRange, type RngState } from './rng';
+import type { SkillId } from './skills';
 import { computeStats, type Stats } from './stats';
 
 /** What the player does in one tick. */
@@ -13,6 +14,8 @@ export interface TickInput {
   /** Finger or mouse movement since the last tick, in world units. */
   dragX: number;
   dragY: number;
+  /** Skill to use now; has no effect while it recharges. */
+  skill?: SkillId | null;
 }
 
 /** A moving thing. `px`/`py` are its position one tick ago, for interpolation in the renderer. */
@@ -24,7 +27,7 @@ export interface Body {
 }
 
 export interface Bullet extends Body {
-  kind: 'torpedo' | 'enemy' | 'test';
+  kind: 'torpedo' | 'seeker' | 'enemy' | 'test';
   /** Velocity relative to the camera, so bullets feel the same in every scroll direction. */
   vx: number;
   vy: number;
@@ -60,7 +63,7 @@ export interface Rock {
 
 /** What happened in a tick, for effects and sound. Has no influence on the rules. */
 export interface SimEvent {
-  type: 'hurt' | 'hit' | 'destroyed' | 'coin' | 'blocked' | 'bossDefeated';
+  type: 'hurt' | 'hit' | 'destroyed' | 'coin' | 'blocked' | 'bossDefeated' | 'sonar';
   x: number;
   y: number;
 }
@@ -84,6 +87,10 @@ export interface SimState {
     invulnerable: number;
   };
   cooldown: number;
+  /** The skills on board and the seconds until each can be used again. */
+  skills: { id: SkillId; left: number }[];
+  /** Seconds left of the shield. */
+  shield: number;
   bullets: Bullet[];
   enemies: Enemy[];
   /** Number of entries of `Sim.spawns` that have appeared. */
@@ -118,6 +125,7 @@ export interface SimOptions {
   testBullets?: number;
   /** The boat's values including upgrades; without them if left out. */
   stats?: Stats;
+  skills?: readonly SkillId[];
 }
 
 const DT = BALANCE.tickSeconds;
@@ -178,6 +186,8 @@ export function createSim(level: LevelDef, options: SimOptions = {}): Sim {
         invulnerable: 0,
       },
       cooldown: 0,
+      skills: (options.skills ?? []).map((id) => ({ id, left: 0 })),
+      shield: 0,
       bullets: [],
       enemies: [],
       spawned: 0,
@@ -221,6 +231,7 @@ export function stepSim(sim: Sim, input: TickInput): void {
   sub.invulnerable = Math.max(0, sub.invulnerable - DT);
 
   steer(state, input);
+  updateSkills(sim, input.skill ?? null);
   spawnEnemies(sim);
   moveEnemies(sim);
   moveBoss(sim);
@@ -268,6 +279,62 @@ function steer({ camera, sub }: SimState, input: TickInput): void {
   sub.oy += dy * part;
   sub.x = camera.x + sub.ox;
   sub.y = camera.y + sub.oy;
+}
+
+/** GDD §5.4 */
+function updateSkills(sim: Sim, wanted: SkillId | null): void {
+  const { state } = sim;
+  state.shield = Math.max(0, state.shield - DT);
+  for (const skill of state.skills) {
+    skill.left = Math.max(0, skill.left - DT);
+    if (skill.id !== wanted || skill.left > 0) continue;
+    skill.left = BALANCE.skills[skill.id].cooldown;
+    if (skill.id === 'shield') state.shield = BALANCE.skills.shield.seconds;
+    else if (skill.id === 'sonar') sonar(sim);
+    else launch(state, 'seeker', BALANCE.skills.seeker.speed);
+  }
+}
+
+/** Clears all enemy bullets and hits everything close to the boat. */
+function sonar(sim: Sim): void {
+  const { state, stats } = sim;
+  const { sub, boss } = state;
+  const { radius, power } = BALANCE.skills.sonar;
+  state.events.push({ type: 'sonar', x: sub.x, y: sub.y });
+  state.bullets = state.bullets.filter((b) => {
+    if (b.kind !== 'enemy') return true;
+    state.events.push({ type: 'blocked', x: b.x, y: b.y });
+    return false;
+  });
+  for (const e of [...state.enemies]) {
+    if (near(e, sub, radius + BALANCE.enemies[e.kind].radius)) {
+      damageEnemy(state, e, stats.attack * power, e);
+    }
+  }
+  if (boss && near(boss, sub, radius + BALANCE.bosses[boss.kind].radius)) {
+    damageBoss(state, boss, stats.attack * power, boss);
+  }
+}
+
+/** Turns a seeker towards the boss or the strongest enemy in the play area. */
+function seek(b: Bullet, { boss, camera, enemies }: SimState): void {
+  let target: Point | null = boss;
+  let most = 0;
+  if (!boss) {
+    for (const e of enemies) {
+      if (e.health <= most || outside(e, camera, 0)) continue;
+      most = e.health;
+      target = e;
+    }
+  }
+  if (!target) return;
+  const { speed, turnRate } = BALANCE.skills.seeker;
+  const now = Math.atan2(b.vy, b.vx);
+  const wanted = Math.atan2(target.y - b.y, target.x - b.x);
+  const turn = Math.atan2(Math.sin(wanted - now), Math.cos(wanted - now));
+  const angle = now + clamp(turn, turnRate * DT);
+  b.vx = Math.cos(angle) * speed;
+  b.vy = Math.sin(angle) * speed;
 }
 
 /** Distance from the camera centre to the edge of the play area in the direction of travel. */
@@ -348,7 +415,9 @@ function moveEnemies({ rail, state }: Sim): void {
     if (outside(e, camera, BALANCE.despawnMargin)) continue;
 
     const { radius, contact } = BALANCE.enemies[e.kind];
-    if (near(e, sub, radius + BALANCE.sub.radius) && hurt(state, contact) && e.kind !== 'puffer') {
+    const rammed =
+      near(e, sub, radius + BALANCE.sub.radius) && (state.shield > 0 || hurt(state, contact));
+    if (rammed && e.kind !== 'puffer') {
       // Rammed enemies break, but drop nothing.
       state.events.push({ type: 'destroyed', x: e.x, y: e.y });
       continue;
@@ -404,6 +473,7 @@ function moveBullets(sim: Sim): void {
   const shiftY = camera.y - camera.py;
   let kept = 0;
   for (const b of bullets) {
+    if (b.kind === 'seeker') seek(b, state);
     b.x += b.vx * DT + shiftX;
     b.y += b.vy * DT + shiftY;
     if (outside(b, camera, 1) || bulletHits(b, sim)) continue;
@@ -420,8 +490,14 @@ function bulletHits(b: Bullet, { rocks, state, stats }: Sim): boolean {
     state.testHits++;
     return true;
   }
-  const radius = b.kind === 'torpedo' ? BALANCE.torpedo.radius : BALANCE.enemyBullet.radius;
-  if (rocks.some((r) => near(b, r, r.radius + radius))) {
+  const { radius } =
+    b.kind === 'torpedo'
+      ? BALANCE.torpedo
+      : b.kind === 'seeker'
+        ? BALANCE.skills.seeker
+        : BALANCE.enemyBullet;
+  // Seekers pass over rock: they can't steer around it.
+  if (b.kind !== 'seeker' && rocks.some((r) => near(b, r, r.radius + radius))) {
     events.push({ type: 'blocked', x: b.x, y: b.y });
     return true;
   }
@@ -430,34 +506,43 @@ function bulletHits(b: Bullet, { rocks, state, stats }: Sim): boolean {
     hurt(state, BALANCE.enemyBullet.damage);
     return true;
   }
-  const index = enemies.findIndex((e) => near(b, e, BALANCE.enemies[e.kind].radius + radius));
-  if (index < 0) return hitsBoss(b, state, radius, stats.attack);
-  const enemy = enemies[index]!;
-  enemy.health -= stats.attack;
-  if (enemy.health > 0) {
-    events.push({ type: 'hit', x: b.x, y: b.y });
-  } else {
-    events.push({ type: 'destroyed', x: enemy.x, y: enemy.y });
-    enemies.splice(index, 1);
-    // What the boss calls drops nothing: waiting during the fight must not pay off.
-    if (!state.boss) dropCoins(state, enemy);
+  const damage = stats.attack * (b.kind === 'seeker' ? BALANCE.skills.seeker.power : 1);
+  const enemy = enemies.find((e) => near(b, e, BALANCE.enemies[e.kind].radius + radius));
+  if (enemy) {
+    damageEnemy(state, enemy, damage, b);
+    return true;
   }
-  return true;
-}
-
-function hitsBoss(b: Bullet, { boss, events }: SimState, radius: number, damage: number): boolean {
+  const { boss } = state;
   if (!boss || boss.health <= 0) return false;
   if (!near(b, boss, BALANCE.bosses[boss.kind].radius + radius)) return false;
-  boss.health = Math.max(0, boss.health - damage);
-  if (boss.health > 0) events.push({ type: 'hit', x: b.x, y: b.y });
-  else events.push({ type: 'bossDefeated', x: boss.x, y: boss.y });
+  damageBoss(state, boss, damage, b);
   return true;
 }
 
-/** GDD §4.2: returns false while the boat is invulnerable. */
+/** `at`: where it was hit. */
+function damageEnemy(state: SimState, enemy: Enemy, damage: number, at: Point): void {
+  enemy.health -= damage;
+  if (enemy.health > 0) {
+    state.events.push({ type: 'hit', x: at.x, y: at.y });
+    return;
+  }
+  state.events.push({ type: 'destroyed', x: enemy.x, y: enemy.y });
+  state.enemies.splice(state.enemies.indexOf(enemy), 1);
+  // What the boss calls drops nothing: waiting during the fight must not pay off.
+  if (!state.boss) dropCoins(state, enemy);
+}
+
+function damageBoss(state: SimState, boss: Boss, damage: number, at: Point): void {
+  if (boss.health <= 0) return;
+  boss.health = Math.max(0, boss.health - damage);
+  if (boss.health > 0) state.events.push({ type: 'hit', x: at.x, y: at.y });
+  else state.events.push({ type: 'bossDefeated', x: boss.x, y: boss.y });
+}
+
+/** GDD §4.2: returns false while the boat can't be hurt. */
 function hurt(state: SimState, amount: number): boolean {
   const { sub } = state;
-  if (sub.invulnerable > 0 || sub.health <= 0) return false;
+  if (state.shield > 0 || sub.invulnerable > 0 || sub.health <= 0) return false;
   sub.health = Math.max(0, sub.health - amount);
   sub.invulnerable = BALANCE.sub.invulnerableSeconds;
   state.events.push({ type: 'hurt', x: sub.x, y: sub.y });
@@ -510,13 +595,18 @@ function moveCoins(state: SimState): void {
 function fire({ state, stats }: Sim): void {
   state.cooldown -= DT;
   if (state.cooldown > 1e-9) return;
-  const { speed, muzzle } = BALANCE.torpedo;
   state.cooldown += 1 / stats.fireRate;
+  launch(state, 'torpedo', BALANCE.torpedo.speed);
+}
+
+/** Starts at the bow in the direction of travel. */
+function launch(state: SimState, kind: 'torpedo' | 'seeker', speed: number): void {
+  const { muzzle } = BALANCE.torpedo;
   const cos = Math.cos(state.camera.heading);
   const sin = Math.sin(state.camera.heading);
   const x = state.sub.x + cos * muzzle;
   const y = state.sub.y + sin * muzzle;
-  state.bullets.push({ kind: 'torpedo', x, y, px: x, py: y, vx: cos * speed, vy: sin * speed });
+  state.bullets.push({ kind, x, y, px: x, py: y, vx: cos * speed, vy: sin * speed });
 }
 
 /** Refills the test load from the edges of the play area. */

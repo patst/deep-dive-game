@@ -99,8 +99,8 @@ the play area is decoration. `[Proposed]`
 - **Upgrades:** attack power, attack speed, health. `[Decided]` See §5.1.
 - **Skill points** come only from the first victory over each boss, so their total is limited.
   Later victories give coins. `[Decided]`
-- **Skills** (M4) are bought with skill points, which can be reassigned for free. `[Decided]`
-  First ideas: homing torpedo, shield, sonar pulse. `[Proposed]`
+- **Skills** are bought with skill points, which can be reassigned for free between dives. `[Decided]`
+  See §5.4.
 - **Skill upgrades** (M6) and **gems in sockets** (M7) follow later. `[Decided]`
 
 ### 5.1 Upgrades
@@ -116,17 +116,19 @@ Each has 5 steps. Every further step costs 1.5 times as much. Numbers `[Proposed
 ### 5.2 Unlocking and explaining
 
 New features appear step by step, so that each can be explained. `[Decided]` A feature has a list of
-conditions, and any one of them is enough. Levels won unlock the basics; defeated bosses will unlock
-skills (M3, M4). `[Proposed]`
+conditions, and any one of them is enough. Levels won unlock the basics; defeated bosses unlock
+skills. `[Proposed]`
 
 | What         | Unlocked by                                                 |
 | ------------ | ----------------------------------------------------------- |
 | Next level   | Winning the level before it                                 |
 | Shop (Werft) | Winning level 1, or owning enough coins for a first upgrade |
 | Attack power | Winning level 2, right before enemies get tougher           |
+| Skills       | The first skill point, from the first boss                  |
 
 - A dialog explains each new feature once, before the map or the next dive.
 - During a dive, a short hint explains each enemy, boss and rock the first time it comes into view.
+- The first dive with a skill on board explains how to use it.
 - What has been explained stays unlocked.
 
 ### 5.3 Levels
@@ -136,6 +138,23 @@ skills (M3, M4). `[Proposed]`
 | 1   | Riff und Graben | right, down, right            | Introduction; difficulty `[Decided]`          |
 | 2   | Der Kamin       | right, down, right, up, right | The way up, more enemies at once              |
 | 3   | Die Tiefsee     | down, left, down, right       | Tougher enemies, the way left, the first boss |
+
+### 5.4 Skills
+
+Three to begin with: `[Decided]`
+
+| Skill                   | Effect                                                                                 | Recharge |
+| ----------------------- | -------------------------------------------------------------------------------------- | -------- |
+| Suchrakete (`seeker`)   | A rocket that hunts the boss or the strongest enemy in view; 12 times the attack power | 8 s      |
+| Schutzschild (`shield`) | Nothing can hurt the boat for 4 s, and piranhas and mines break when rammed            | 18 s     |
+| Sonarwelle (`sonar`)    | Clears all enemy shots and hits everything within 9 units; 4 times the attack power    | 12 s     |
+
+- Each costs 1 skill point. All skills that the points pay for can be on board together. Numbers `[Proposed]`
+- Used with a button at the right edge, also while another finger steers, or with the keys 1, 2 and 3
+  in the order of the buttons. The space bar uses the first one. `[Proposed]`
+- All are ready at the start of a dive. The ring around the button shows the recharging. `[Proposed]`
+- Attack upgrades make the rocket and the sonar stronger as well. `[Proposed]`
+- The rocket passes over rock, because it can't steer around it. An enemy in its way stops it. `[Proposed]`
 
 ## 6. Look
 
@@ -147,9 +166,10 @@ Stylised low-poly 3D, built in code for now. Water gets darker with depth. `[Pro
 
 ## 8. Decision log
 
-| Date       | Decision                                                                                     |
-| ---------- | -------------------------------------------------------------------------------------------- |
-| 2027-01-01 | Submarine as the vehicle; all recommended answers Q1–Q8 accepted (open-questions.md)         |
-| 2027-01-01 | Health starts at 3 instead of 10: level 1 was too easy to lose; its enemies stay as they are |
-| 2027-01-01 | New features are unlocked by progression and explained                                       |
-| 2027-01-01 | The first boss is an anglerfish at the end of level 3                                        |
+| Date       | Decision                                                                                              |
+| ---------- | ----------------------------------------------------------------------------------------------------- |
+| 2027-01-01 | Submarine as the vehicle; all recommended answers Q1–Q8 accepted (open-questions.md)                  |
+| 2027-01-01 | Health starts at 3 instead of 10: level 1 was too easy to lose; its enemies stay as they are          |
+| 2027-01-01 | New features are unlocked by progression and explained                                                |
+| 2027-01-01 | The first boss is an anglerfish at the end of level 3                                                 |
+| 2027-01-01 | The first three skills: homing rocket, shield, sonar. Torpedo upgrade and first boss stay as they are |

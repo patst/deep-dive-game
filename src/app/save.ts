@@ -1,14 +1,14 @@
-import { UPGRADES, type Progress } from '../core';
+import { affordableSkills, skillPoints, UPGRADES, type Progress } from '../core';
 
-/** Progress kept between visits (ADR-0007). Version 2 (M2) added `upgrades` and `seen`, 3 (M3) `bossesDefeated`. */
+/** Progress kept between visits (ADR-0007). Version 2 (M2) added `upgrades` and `seen`, 3 (M3) `bossesDefeated`, 4 (M4) `skills`. */
 export interface SaveData extends Progress {
-  version: 3;
+  version: 4;
 }
 
 /** The part of `Storage` that is needed; tests pass their own. */
 export type SaveStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
-const VERSION = 3;
+const VERSION = 4;
 
 /** On PR previews the key carries the PR number, so a preview never touches the real save. */
 export function saveKey(path: string): string {
@@ -48,6 +48,7 @@ export class SaveStore {
       levelsWon: [],
       bossesDefeated: [],
       upgrades: {},
+      skills: [],
       seen: [],
     };
     try {
@@ -58,7 +59,7 @@ export class SaveStore {
         return { data: empty, writable: false };
       }
       // Older versions only lack the newer fields, which then keep their empty values.
-      const { coins, levelsWon, bossesDefeated, upgrades, seen } = saved;
+      const { coins, levelsWon, bossesDefeated, upgrades, skills, seen } = saved;
       if (typeof coins === 'number' && Number.isFinite(coins)) {
         empty.coins = Math.max(0, Math.floor(coins));
       }
@@ -68,6 +69,7 @@ export class SaveStore {
       if (Array.isArray(bossesDefeated)) {
         empty.bossesDefeated = bossesDefeated.filter((id) => typeof id === 'string');
       }
+      if (Array.isArray(skills)) empty.skills = affordableSkills(skills, skillPoints(empty));
       if (Array.isArray(seen)) empty.seen = seen.filter((id) => typeof id === 'string');
       for (const { id, steps } of UPGRADES) {
         const bought = (upgrades as Record<string, unknown> | null | undefined)?.[id];

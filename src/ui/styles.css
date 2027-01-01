@@ -124,6 +124,70 @@ body {
   background: #c86bd6;
 }
 
+.skills-bar {
+  position: absolute;
+  right: 12px;
+  bottom: 28px;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 12px;
+}
+
+.skill {
+  position: relative;
+  width: 68px;
+  height: 68px;
+  padding: 0;
+  border: 5px solid transparent;
+  border-radius: 50%;
+  /* The ring fills up while the skill recharges. */
+  background:
+    linear-gradient(#0b2a36, #0b2a36) padding-box,
+    conic-gradient(#5fd0e6 var(--charge, 100%), #1c4351 0) border-box;
+  color: #7fa3ad;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: pointer;
+}
+
+.skill.ready {
+  background:
+    linear-gradient(#1f7f95, #1f7f95) padding-box,
+    linear-gradient(#ffe08a, #ffe08a) border-box;
+  color: #fff;
+}
+
+.skill.active {
+  box-shadow: 0 0 0 5px #5fd0e699;
+}
+
+.skill kbd {
+  position: absolute;
+  top: -4px;
+  left: -8px;
+  width: 20px;
+  border-radius: 6px;
+  background: #04161fd9;
+  color: #eefbfd;
+  font: 700 13px/20px system-ui;
+}
+
+@media (pointer: coarse) {
+  .skill kbd {
+    display: none;
+  }
+}
+
+.icon {
+  width: 34px;
+  height: 34px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .pause {
   position: absolute;
   top: 8px;
@@ -301,6 +365,21 @@ body {
 .card .missing {
   min-height: 18px;
   color: #cfe3e8;
+}
+
+.card.owned {
+  box-shadow: inset 0 0 0 3px #ffe08a;
+}
+
+.card h2 .icon {
+  width: 24px;
+  height: 24px;
+  margin-right: 8px;
+  vertical-align: -5px;
+}
+
+.card .cooldown {
+  color: #a9c3ca;
 }
 
 .steps {
