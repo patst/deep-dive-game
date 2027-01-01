@@ -1,6 +1,9 @@
 import * as THREE from 'three';
-import { BALANCE, type Rail, type SimState } from '../core';
-import { createRock, Plankton } from './scenery';
+import { BALANCE, type Sim, type SimEvent, type SimState } from '../core';
+import { Creatures } from './creatures';
+import { Effects } from './effects';
+import { Swarm } from './instances';
+import { createObstacles, createRock, Plankton } from './scenery';
 import { Submarine } from './submarine';
 
 const FOV = 40;
@@ -8,12 +11,11 @@ const DISTANCE = BALANCE.view.height / 2 / Math.tan(THREE.MathUtils.degToRad(FOV
 const SHALLOW = new THREE.Color(0x1f7f95);
 const DEEP = new THREE.Color(0x06202e);
 /** World depth at which the water is darkest. */
-const DARK_AT = 75;
-const MAX_TORPEDOES = 64;
+const DARK_AT = 130;
 
 const lerp = THREE.MathUtils.lerp;
 
-/** Draws the simulation state. Reads it only, and interpolates between the last two ticks. */
+/** Draws one level. Reads the simulation state only, interpolated between the last two ticks. */
 export class WorldView {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
@@ -23,14 +25,17 @@ export class WorldView {
   private readonly sun = new THREE.HemisphereLight(0xd8fbff, 0x12323d, 2.6);
   private readonly submarine = new Submarine();
   private readonly plankton = new Plankton();
-  private readonly torpedoes: THREE.InstancedMesh;
-  private readonly testBullets: THREE.InstancedMesh;
+  private readonly creatures = new Creatures();
+  private readonly effects = new Effects();
+  private readonly torpedoes: Swarm;
+  private readonly bullets: Swarm;
+  private readonly coins: Swarm;
   private readonly matrix = new THREE.Matrix4();
+  private time = 0;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
-    rail: Rail,
-    maxTestBullets: number,
+    sim: Sim,
     lowQuality: boolean,
   ) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !lowQuality });
@@ -40,19 +45,27 @@ export class WorldView {
     const key = new THREE.DirectionalLight(0xffffff, 1.6);
     key.position.set(-4, 10, 12);
 
-    const torpedoShape = new THREE.CapsuleGeometry(0.16, 0.6, 3, 8).rotateZ(Math.PI / 2);
-    this.torpedoes = instances(torpedoShape, 0xffe08a, MAX_TORPEDOES);
-    const ball = new THREE.IcosahedronGeometry(BALANCE.testBullets.radius, 1);
-    this.testBullets = instances(ball, 0xff5fa2, maxTestBullets);
+    const glow = (color: number) => new THREE.MeshBasicMaterial({ color, fog: false });
+    const torpedo = new THREE.CapsuleGeometry(0.16, 0.6, 3, 8).rotateZ(Math.PI / 2);
+    this.torpedoes = new Swarm(torpedo, glow(0xffe08a), 64);
+    const ball = new THREE.IcosahedronGeometry(BALANCE.enemyBullet.radius, 1);
+    this.bullets = new Swarm(ball, glow(0xff5fa2), sim.state.testBullets + 128);
+    const coin = new THREE.CylinderGeometry(0.42, 0.42, 0.14, 14).rotateX(Math.PI / 2);
+    const gold = new THREE.MeshLambertMaterial({ color: 0xffc832, emissive: 0x8a5a00 });
+    this.coins = new Swarm(coin, gold, 160);
 
     this.scene.add(
       this.sun,
       key,
-      createRock(rail),
+      createRock(sim.rail),
+      createObstacles(sim.rocks),
       this.submarine.object,
       this.plankton.object,
-      this.torpedoes,
-      this.testBullets,
+      this.creatures.object,
+      this.effects.object,
+      this.torpedoes.mesh,
+      this.bullets.mesh,
+      this.coins.mesh,
     );
     window.addEventListener('resize', () => this.resize());
     this.resize();
@@ -64,8 +77,19 @@ export class WorldView {
     return (2 * DISTANCE * Math.tan(halfAngle)) / this.canvas.clientHeight;
   }
 
+  /** Call when a new run of the same level starts. */
+  reset(): void {
+    this.creatures.reset();
+    this.effects.reset();
+  }
+
+  show(events: readonly SimEvent[]): void {
+    for (const event of events) this.effects.burst(event);
+  }
+
   render(state: SimState, alpha: number, dt: number): void {
     const { camera, sub } = state;
+    this.time += dt;
     const x = lerp(camera.px, camera.x, alpha);
     const y = lerp(camera.py, camera.y, alpha);
     const heading = lerp(camera.pHeading, camera.heading, alpha);
@@ -74,7 +98,7 @@ export class WorldView {
     const depth = THREE.MathUtils.clamp(-y / DARK_AT, 0, 1);
     this.water.lerpColors(SHALLOW, DEEP, depth);
     this.fog.color.copy(this.water);
-    this.sun.intensity = lerp(2.6, 1.5, depth);
+    this.sun.intensity = lerp(2.6, 1.7, depth);
 
     // Tilt with the speed across the direction of travel, relative to the camera.
     const vx = sub.x - sub.px - (camera.x - camera.px);
@@ -88,29 +112,41 @@ export class WorldView {
       pitch,
       dt,
     );
+    // GDD §4.2: blinks while invulnerable, and is gone when the run is lost.
+    const blink = sub.invulnerable > 0 && Math.floor(this.time * 10) % 2 === 1;
+    this.submarine.object.visible = state.status !== 'lost' && !blink;
+
     this.plankton.update(x, y);
+    this.creatures.update(state, alpha, dt);
+    this.effects.update(dt);
     this.placeBullets(state, alpha);
+    this.placeCoins(state, alpha, x, y);
     this.renderer.render(this.scene, this.camera);
   }
 
   private placeBullets(state: SimState, alpha: number): void {
-    let torpedoes = 0;
-    let tests = 0;
+    this.torpedoes.begin();
+    this.bullets.begin();
     for (const b of state.bullets) {
-      if (b.kind === 'torpedo') {
-        if (torpedoes >= MAX_TORPEDOES) continue;
-        this.matrix.makeRotationZ(Math.atan2(b.vy, b.vx));
-      } else {
-        this.matrix.identity();
-      }
+      const torpedo = b.kind === 'torpedo';
+      if (torpedo) this.matrix.makeRotationZ(Math.atan2(b.vy, b.vx));
+      else this.matrix.identity();
       this.matrix.setPosition(lerp(b.px, b.x, alpha), lerp(b.py, b.y, alpha), 0);
-      if (b.kind === 'torpedo') this.torpedoes.setMatrixAt(torpedoes++, this.matrix);
-      else this.testBullets.setMatrixAt(tests++, this.matrix);
+      (torpedo ? this.torpedoes : this.bullets).add(this.matrix);
     }
-    this.torpedoes.count = torpedoes;
-    this.testBullets.count = tests;
-    this.torpedoes.instanceMatrix.needsUpdate = true;
-    this.testBullets.instanceMatrix.needsUpdate = true;
+    this.torpedoes.end();
+    this.bullets.end();
+  }
+
+  private placeCoins(state: SimState, alpha: number, x: number, y: number): void {
+    this.coins.begin();
+    for (const c of state.coins) {
+      if (Math.abs(c.x - x) > 28 || Math.abs(c.y - y) > 20) continue;
+      this.matrix.makeRotationY(this.time * 3 + c.until);
+      this.matrix.setPosition(lerp(c.px, c.x, alpha), lerp(c.py, c.y, alpha), 0);
+      this.coins.add(this.matrix);
+    }
+    this.coins.end();
   }
 
   /** The whole play area always fits; other screen shapes see more scenery (ADR-0004). */
@@ -124,14 +160,4 @@ export class WorldView {
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(clientWidth, clientHeight, false);
   }
-}
-
-function instances(geometry: THREE.BufferGeometry, color: number, max: number) {
-  const material = new THREE.MeshBasicMaterial({ color, fog: false });
-  const mesh = new THREE.InstancedMesh(geometry, material, Math.max(1, max));
-  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  // Instances move every frame; bounds of the first frame would hide them.
-  mesh.frustumCulled = false;
-  mesh.count = 0;
-  return mesh;
 }

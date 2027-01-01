@@ -1,66 +1,93 @@
 import { de } from '../content/de';
 import type { Direction } from '../core';
 
+export interface HudView {
+  health: number;
+  maxHealth: number;
+  coins: number;
+  depth: number;
+  turn: Direction | null;
+  controls: string | null;
+}
+
 /** In-game display, updated directly in the DOM (ADR-0002). Only writes what has changed. */
 export class Hud {
+  private readonly game: HTMLElement;
+  private readonly health: HTMLElement;
+  private readonly healthFill = document.createElement('div');
+  private readonly healthText = document.createElement('span');
+  private readonly coins: HTMLElement;
   private readonly depth: HTMLElement;
   private readonly hint: HTMLElement;
+  private readonly flash: HTMLElement;
   private readonly load: HTMLElement;
-  private readonly end: HTMLElement;
 
-  constructor(
-    private readonly root: HTMLElement,
-    onAgain: () => void,
-  ) {
-    this.depth = this.add('div', 'depth');
-    this.hint = this.add('div', 'hint');
+  constructor(root: HTMLElement, onPause: () => void) {
+    this.flash = add(root, 'flash');
+    this.game = add(root, 'game');
+    this.game.hidden = true;
+    this.health = add(this.game, 'health');
+    this.health.setAttribute('role', 'img');
+    this.health.append(this.healthFill, this.healthText);
+    this.coins = add(this.game, 'coins');
+    this.coins.setAttribute('role', 'img');
+    this.depth = add(this.game, 'depth');
+    this.hint = add(this.game, 'hint');
     this.hint.setAttribute('role', 'status');
-    this.load = this.add('div', 'load');
+    const pause = document.createElement('button');
+    pause.className = 'pause';
+    pause.dataset.testid = 'pause';
+    pause.setAttribute('aria-label', de.pause.open);
+    pause.addEventListener('click', onPause);
+    this.game.append(pause);
+
+    this.load = add(root, 'load');
     this.load.hidden = true;
-
-    this.end = this.add('div', 'end');
-    this.end.hidden = true;
-    const title = document.createElement('h1');
-    title.textContent = de.finished;
-    const again = document.createElement('button');
-    again.textContent = de.again;
-    again.dataset.testid = 'again';
-    again.addEventListener('click', onAgain);
-    this.end.append(title, again);
-
-    const version = this.add('div', 'version');
-    version.textContent = __APP_VERSION__;
-    const rotate = this.add('div', 'rotate');
-    rotate.textContent = `📱↻ ${de.rotate}`;
+    add(root, 'version').textContent = __APP_VERSION__;
   }
 
-  update(view: {
-    depth: number;
-    turn: Direction | null;
-    controls: string | null;
-    finished: boolean;
-  }): void {
+  /** Shown during a dive, hidden on the start screen. */
+  setVisible(visible: boolean): void {
+    this.game.hidden = !visible;
+  }
+
+  update(view: HudView): void {
+    if (setText(this.healthText, String(view.health))) {
+      this.healthFill.style.width = `${(100 * view.health) / view.maxHealth}%`;
+      this.health.classList.toggle('low', view.health <= view.maxHealth * 0.3);
+      this.health.setAttribute('aria-label', de.health(view.health, view.maxHealth));
+    }
+    if (setText(this.coins, String(view.coins))) {
+      this.coins.setAttribute('aria-label', de.coins(view.coins));
+    }
     setText(this.depth, de.depth(view.depth));
-    const hint = view.finished ? '' : view.turn ? de.turn[view.turn] : (view.controls ?? '');
-    setText(this.hint, hint);
+    setText(this.hint, view.turn ? de.turn[view.turn] : (view.controls ?? ''));
     this.hint.classList.toggle('turn', view.turn !== null);
-    if (this.end.hidden === view.finished) this.end.hidden = !view.finished;
+  }
+
+  /** Red edges when the boat is hit. */
+  hurt(): void {
+    this.flash.getAnimations().forEach((animation) => animation.cancel());
+    this.flash.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 450, easing: 'ease-out' });
   }
 
   showLoad(text: string): void {
     this.load.hidden = false;
     setText(this.load, text);
   }
-
-  private add(tag: string, name: string): HTMLElement {
-    const element = document.createElement(tag);
-    element.className = name;
-    element.dataset.testid = name;
-    this.root.append(element);
-    return element;
-  }
 }
 
-function setText(element: HTMLElement, text: string): void {
-  if (element.textContent !== text) element.textContent = text;
+function add(parent: HTMLElement, name: string): HTMLElement {
+  const element = document.createElement('div');
+  element.className = name;
+  element.dataset.testid = name;
+  parent.append(element);
+  return element;
+}
+
+/** Returns true if the text has changed. */
+function setText(element: HTMLElement, text: string): boolean {
+  if (element.textContent === text) return false;
+  element.textContent = text;
+  return true;
 }

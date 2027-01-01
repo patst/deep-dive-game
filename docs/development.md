@@ -14,12 +14,13 @@ existing Chromium.
 
 ## URL parameters
 
-| Parameter     | Effect                                                    |
-| ------------- | --------------------------------------------------------- |
-| `seed=N`      | Seed for everything random                                |
-| `start=N`     | Start N units along the rail (the first turn is at 70)    |
-| `bullets=N`   | Keep N harmless test bullets in play, show the frame rate |
-| `quality=low` | Half resolution, no anti-aliasing (used by e2e tests)     |
+| Parameter     | Effect                                                                   |
+| ------------- | ------------------------------------------------------------------------ |
+| `seed=N`      | Fixed seed for everything random (otherwise a new one per dive)          |
+| `start=N`     | Start N units along the rail (the first turn is at 150), first dive only |
+| `bullets=N`   | Keep N harmless test bullets in play, show the frame rate                |
+| `health=N`    | Start with N health                                                      |
+| `quality=low` | Half resolution, no anti-aliasing (used by e2e tests)                    |
 
 ## Tests
 

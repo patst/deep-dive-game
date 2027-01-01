@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
-import { collectPageErrors, getState, startGame } from './helpers';
+import { expect, test, type Page } from '@playwright/test';
+import { collectPageErrors, getState, openGame, startGame } from './helpers';
 
 test('starts without errors, scrolls and fires', async ({ page, isMobile }) => {
   const errors = collectPageErrors(page);
@@ -44,7 +44,7 @@ test('steers by dragging with a finger or the mouse', async ({ page, isMobile })
 });
 
 test('turns from sideways to downwards', async ({ page }) => {
-  await startGame(page, 'start=64');
+  await startGame(page, 'start=144');
   await expect(page.getByTestId('hint')).toHaveText('↓ Abtauchen!');
   await expect
     .poll(async () => (await getState(page)).camera.heading, { timeout: 15_000 })
@@ -54,14 +54,62 @@ test('turns from sideways to downwards', async ({ page }) => {
   expect((await getState(page)).camera.x).toBeCloseTo(before.x);
 });
 
-test('reaches the goal and can dive again', async ({ page }) => {
-  await startGame(page, 'start=219');
+const savedCoins = (page: Page) =>
+  page.evaluate(() => {
+    const raw = localStorage.getItem('deep-dive-save');
+    return raw ? (JSON.parse(raw) as { coins: number }).coins : 0;
+  });
+
+test('keeps the coins after a loss and a reload', async ({ page }) => {
+  await startGame(page, 'start=180&health=1');
+  await expect(page.getByTestId('panel-lost')).toBeVisible({ timeout: 25_000 });
+  const { coinsCollected, status } = await getState(page);
+  expect(status).toBe('lost');
+  expect(coinsCollected).toBeGreaterThan(0);
+  expect(await savedCoins(page)).toBe(coinsCollected);
+  await openGame(page);
+  await expect(page.getByTestId('panel-start')).toContainText(`${coinsCollected} Münze`);
+});
+
+test('wins at the end, remembers it and can dive again', async ({ page }) => {
+  await startGame(page, 'start=403');
+  await expect(page.getByTestId('panel-won')).toBeVisible({ timeout: 15_000 });
   const again = page.getByTestId('again');
-  await expect(again).toBeVisible({ timeout: 15_000 });
   expect((await again.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await again.click();
-  await expect(again).toBeHidden();
+  await expect(page.getByTestId('panel-won')).toBeHidden();
   expect((await getState(page)).distance).toBeLessThan(50);
+  await openGame(page);
+  await expect(page.getByTestId('panel-start')).toContainText('geschafft');
+});
+
+test('pauses, resumes and quits without losing coins', async ({ page }) => {
+  await startGame(page);
+  const pause = page.getByTestId('pause');
+  expect((await pause.boundingBox())!.width).toBeGreaterThanOrEqual(44);
+  await expect
+    .poll(async () => (await getState(page)).coinsCollected, { timeout: 15_000 })
+    .toBeGreaterThan(0);
+  await pause.click();
+  const { tick } = await getState(page);
+  await page.waitForTimeout(300);
+  expect((await getState(page)).tick).toBe(tick);
+  await page.getByTestId('resume').click();
+  await expect.poll(async () => (await getState(page)).tick).toBeGreaterThan(tick);
+  await pause.click();
+  const { coinsCollected } = await getState(page);
+  await page.getByTestId('quit').click();
+  await expect(page.getByTestId('panel-start')).toBeVisible();
+  expect(await savedCoins(page)).toBe(coinsCollected);
+});
+
+test('keeps the coins when the page is closed during a dive', async ({ page }) => {
+  await startGame(page);
+  await expect
+    .poll(async () => (await getState(page)).coinsCollected, { timeout: 15_000 })
+    .toBeGreaterThan(0);
+  await page.reload();
+  expect(await savedCoins(page)).toBeGreaterThan(0);
 });
 
 test('shows the frame rate with the bullet test load', async ({ page }) => {

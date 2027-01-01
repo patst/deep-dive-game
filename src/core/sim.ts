@@ -1,6 +1,6 @@
 import { BALANCE } from './balance';
-import type { LevelDef } from './level';
-import { buildRail, sampleRail, type Rail } from './rail';
+import { COIN_GAP, type EnemyKind, type LevelDef } from './level';
+import { buildRail, sampleRail, turnAt, type Rail } from './rail';
 import { createRng, nextRange, type RngState } from './rng';
 
 /** What the player does in one tick. */
@@ -22,23 +22,73 @@ export interface Body {
 }
 
 export interface Bullet extends Body {
-  kind: 'torpedo' | 'test';
+  kind: 'torpedo' | 'enemy' | 'test';
   /** Velocity relative to the camera, so bullets feel the same in every scroll direction. */
   vx: number;
   vy: number;
 }
 
+export interface Enemy extends Body {
+  id: number;
+  kind: EnemyKind;
+  health: number;
+  /** Seconds since it appeared. */
+  age: number;
+  /** Direction of travel of the camera when it appeared, in radians. */
+  heading: number;
+  /** Start of the swaying, so groups don't move in step. */
+  phase: number;
+  /** Puffers only. */
+  mode: 'arrive' | 'hold' | 'leave';
+  /** Seconds left in the current mode, and until the next shot. */
+  modeTime: number;
+  shotTime: number;
+}
+
+export interface Coin extends Body {
+  /** Rail distance after which it has been left behind. */
+  until: number;
+}
+
+export interface Rock {
+  x: number;
+  y: number;
+  radius: number;
+}
+
+/** What happened in a tick, for effects and sound. Has no influence on the rules. */
+export interface SimEvent {
+  type: 'hurt' | 'hit' | 'destroyed' | 'coin' | 'blocked';
+  x: number;
+  y: number;
+}
+
 export interface SimState {
   tick: number;
-  status: 'playing' | 'finished';
+  status: 'playing' | 'won' | 'lost';
   rng: RngState;
   /** Distance travelled along the rail. */
   distance: number;
   camera: Body & { heading: number; pHeading: number };
   /** `tx`/`ty`: where the boat is going, and `ox`/`oy`: where it is, both relative to the camera. */
-  sub: Body & { ox: number; oy: number; tx: number; ty: number };
+  sub: Body & {
+    ox: number;
+    oy: number;
+    tx: number;
+    ty: number;
+    health: number;
+    maxHealth: number;
+    /** Seconds left without damage. */
+    invulnerable: number;
+  };
   cooldown: number;
   bullets: Bullet[];
+  enemies: Enemy[];
+  /** Number of entries of `Sim.spawns` that have appeared. */
+  spawned: number;
+  coins: Coin[];
+  coinsCollected: number;
+  events: SimEvent[];
   /** Number of test bullets to keep in play, and how many have touched the boat. */
   testBullets: number;
   testHits: number;
@@ -46,15 +96,24 @@ export interface SimState {
 
 export interface Sim {
   readonly rail: Rail;
+  /** Single enemies in order of appearance (groups are split up). */
+  readonly spawns: readonly { at: number; enemy: EnemyKind; across: number }[];
+  readonly rocks: readonly Rock[];
   readonly state: SimState;
 }
 
 export interface SimOptions {
   seed?: number;
-  /** Distance along the rail to start at. */
+  /** Distance along the rail to start at; what comes before it is skipped. */
   start?: number;
   testBullets?: number;
+  /** Health at the start, if not the usual one. */
+  health?: number;
 }
+
+const DT = BALANCE.tickSeconds;
+const HALF_WIDTH = BALANCE.view.width / 2;
+const HALF_HEIGHT = BALANCE.view.height / 2;
 
 export function createSim(level: LevelDef, options: SimOptions = {}): Sim {
   const rail = buildRail(level.segments, BALANCE.rail.turnRadius);
@@ -62,53 +121,106 @@ export function createSim(level: LevelDef, options: SimOptions = {}): Sim {
   const { x, y, heading } = sampleRail(rail, distance);
   const ox = -Math.cos(heading) * BALANCE.view.width * 0.25;
   const oy = -Math.sin(heading) * BALANCE.view.height * 0.25;
+  const health = Math.max(1, Math.floor(options.health ?? BALANCE.sub.health));
   const wanted = Math.floor(options.testBullets ?? 0);
+
+  const spawns = level.spawns
+    .flatMap(({ at, enemy, across, count = 1, gap = 0 }) =>
+      Array.from({ length: count }, (_, i) => ({ at: at + i * gap, enemy, across })),
+    )
+    .filter((s) => s.at >= distance)
+    .sort((a, b) => a.at - b.at);
+  const rocks = level.rocks.map(({ at, across, radius }) => ({
+    ...beside(rail, at, across),
+    radius,
+  }));
+  const coins = level.coins.flatMap(({ at, across, count, wave = 0 }) =>
+    Array.from({ length: count }, (_, i): Coin => {
+      const along = at + i * COIN_GAP;
+      const spot = beside(rail, along, across + Math.sin(i * 0.7) * wave);
+      return { ...spot, px: spot.x, py: spot.y, until: along + HALF_WIDTH + 4 };
+    }),
+  );
+
   return {
     rail,
+    spawns,
+    rocks,
     state: {
       tick: 0,
       status: 'playing',
       rng: createRng(options.seed ?? 1),
       distance,
       camera: { x, y, px: x, py: y, heading, pHeading: heading },
-      sub: { x: x + ox, y: y + oy, px: x + ox, py: y + oy, ox, oy, tx: ox, ty: oy },
+      sub: {
+        x: x + ox,
+        y: y + oy,
+        px: x + ox,
+        py: y + oy,
+        ox,
+        oy,
+        tx: ox,
+        ty: oy,
+        health,
+        maxHealth: health,
+        invulnerable: 0,
+      },
       cooldown: 0,
       bullets: [],
+      enemies: [],
+      spawned: 0,
+      coins: coins.filter((c) => c.until > distance),
+      coinsCollected: 0,
+      events: [],
       testBullets: Math.min(Math.max(wanted, 0), BALANCE.testBullets.max),
       testHits: 0,
     },
   };
 }
 
+/** The point `across` units to the left of the rail at a distance. */
+function beside(rail: Rail, distance: number, across: number): { x: number; y: number } {
+  const { x, y, heading } = sampleRail(rail, distance);
+  return { x: x - Math.sin(heading) * across, y: y + Math.cos(heading) * across };
+}
+
 /**
  * Advances the simulation by one fixed tick. Changes the state in place: copying hundreds of
  * bullets 60 times a second would only produce garbage (ADR-0003).
  */
-export function stepSim({ rail, state }: Sim, input: TickInput): void {
+export function stepSim(sim: Sim, input: TickInput): void {
+  const { rail, state } = sim;
   const { camera, sub } = state;
-  camera.px = camera.x;
-  camera.py = camera.y;
+  state.events.length = 0;
   camera.pHeading = camera.heading;
-  sub.px = sub.x;
-  sub.py = sub.y;
-  for (const b of state.bullets) {
-    b.px = b.x;
-    b.py = b.y;
-  }
+  remember(camera);
+  remember(sub);
+  state.bullets.forEach(remember);
+  state.enemies.forEach(remember);
+  state.coins.forEach(remember);
   if (state.status !== 'playing') return;
   state.tick++;
 
-  state.distance = Math.min(
-    state.distance + BALANCE.rail.scrollSpeed * BALANCE.tickSeconds,
-    rail.length,
-  );
+  state.distance = Math.min(state.distance + BALANCE.rail.scrollSpeed * DT, rail.length);
   Object.assign(camera, sampleRail(rail, state.distance));
+  sub.invulnerable = Math.max(0, sub.invulnerable - DT);
 
   steer(state, input);
-  moveBullets(state);
+  spawnEnemies(sim);
+  moveEnemies(sim);
+  moveBullets(sim);
+  touchRocks(sim);
+  moveCoins(state);
   fire(state);
   keepTestBullets(state);
-  if (state.distance >= rail.length) state.status = 'finished';
+
+  if (sub.health <= 0) state.status = 'lost';
+  else if (state.distance >= rail.length) state.status = 'won';
+}
+
+function remember(body: Body): void {
+  body.px = body.x;
+  body.py = body.y;
 }
 
 /** GDD §3.3: keys set a speed; dragging moves the target point, which the boat follows. */
@@ -117,50 +229,222 @@ function steer({ camera, sub }: SimState, input: TickInput): void {
   const length = Math.hypot(input.moveX, input.moveY);
   if (length > 0) {
     // Diagonals are not faster.
-    const step = (keySpeed * BALANCE.tickSeconds) / Math.max(1, length);
+    const step = (keySpeed * DT) / Math.max(1, length);
     sub.tx = sub.ox + input.moveX * step;
     sub.ty = sub.oy + input.moveY * step;
   }
-  const maxX = BALANCE.view.width / 2 - edgeMargin;
-  const maxY = BALANCE.view.height / 2 - edgeMargin;
-  sub.tx = clamp(sub.tx + input.dragX, maxX);
-  sub.ty = clamp(sub.ty + input.dragY, maxY);
+  sub.tx = clamp(sub.tx + input.dragX, HALF_WIDTH - edgeMargin);
+  sub.ty = clamp(sub.ty + input.dragY, HALF_HEIGHT - edgeMargin);
 
   const dx = sub.tx - sub.ox;
   const dy = sub.ty - sub.oy;
   const gap = Math.hypot(dx, dy);
-  const part = gap > 0 ? Math.min(1, (dragSpeed * BALANCE.tickSeconds) / gap) : 0;
+  const part = gap > 0 ? Math.min(1, (dragSpeed * DT) / gap) : 0;
   sub.ox += dx * part;
   sub.oy += dy * part;
   sub.x = camera.x + sub.ox;
   sub.y = camera.y + sub.oy;
 }
 
-function moveBullets(state: SimState): void {
-  const { camera, sub, bullets } = state;
-  const dt = BALANCE.tickSeconds;
+/** Distance from the camera centre to the edge of the play area in the direction of travel. */
+function reachAhead(heading: number): number {
+  return Math.abs(Math.cos(heading)) > 0.5 ? HALF_WIDTH : HALF_HEIGHT;
+}
+
+function spawnEnemies({ spawns, state }: Sim): void {
+  const { camera, rng } = state;
+  for (; state.spawned < spawns.length; state.spawned++) {
+    const spawn = spawns[state.spawned]!;
+    if (spawn.at > state.distance) return;
+    const { heading } = camera;
+    const ahead = reachAhead(heading) + BALANCE.spawnMargin;
+    const x = camera.x + Math.cos(heading) * ahead - Math.sin(heading) * spawn.across;
+    const y = camera.y + Math.sin(heading) * ahead + Math.cos(heading) * spawn.across;
+    state.enemies.push({
+      id: state.spawned,
+      kind: spawn.enemy,
+      health: BALANCE.enemies[spawn.enemy].health,
+      x,
+      y,
+      px: x,
+      py: y,
+      age: 0,
+      heading,
+      phase: nextRange(rng, 0, Math.PI * 2),
+      mode: 'arrive',
+      modeTime: 0,
+      shotTime: 0,
+    });
+  }
+}
+
+/** GDD §4.4 */
+function moveEnemies({ rail, state }: Sim): void {
+  const { camera, sub } = state;
   const shiftX = camera.x - camera.px;
   const shiftY = camera.y - camera.py;
-  const maxX = BALANCE.view.width / 2 + 1;
-  const maxY = BALANCE.view.height / 2 + 1;
-  const reach = BALANCE.sub.radius + BALANCE.testBullets.radius;
   let kept = 0;
-  for (const b of bullets) {
-    b.x += b.vx * dt + shiftX;
-    b.y += b.vy * dt + shiftY;
-    if (Math.abs(b.x - camera.x) > maxX || Math.abs(b.y - camera.y) > maxY) continue;
-    if (b.kind === 'test' && (b.x - sub.x) ** 2 + (b.y - sub.y) ** 2 < reach * reach) {
-      state.testHits++;
+  for (const e of state.enemies) {
+    e.age += DT;
+    if (e.kind !== 'mine') {
+      // Speeds along the direction of travel and to its left, relative to the camera.
+      const [ahead, left] = e.kind === 'fish' ? swim(e) : hover(e, state, rail);
+      const cos = Math.cos(e.heading);
+      const sin = Math.sin(e.heading);
+      e.x += (cos * ahead - sin * left) * DT + shiftX;
+      e.y += (sin * ahead + cos * left) * DT + shiftY;
+    }
+    if (outside(e, camera, BALANCE.despawnMargin)) continue;
+
+    const { radius, contact } = BALANCE.enemies[e.kind];
+    if (near(e, sub, radius + BALANCE.sub.radius) && hurt(state, contact) && e.kind !== 'puffer') {
+      // Rammed enemies break, but drop nothing.
+      state.events.push({ type: 'destroyed', x: e.x, y: e.y });
       continue;
     }
+    state.enemies[kept++] = e;
+  }
+  state.enemies.length = kept;
+}
+
+function swim(e: Enemy): [number, number] {
+  const { speed, sway, swayRate } = BALANCE.enemies.fish;
+  return [-speed, Math.cos(e.age * swayRate + e.phase) * sway * swayRate];
+}
+
+function hover(e: Enemy, state: SimState, rail: Rail): [number, number] {
+  const { speed, holdAt, holdSeconds, shotInterval } = BALANCE.enemies.puffer;
+  const bob = Math.cos(e.age * 1.5 + e.phase);
+  // It doesn't follow into another scroll direction.
+  if (turnAt(rail, state.distance) !== null) e.mode = 'leave';
+  if (e.mode === 'leave') return [speed, 0];
+  if (e.mode === 'arrive') {
+    const { camera } = state;
+    const ahead = (e.x - camera.px) * Math.cos(e.heading) + (e.y - camera.py) * Math.sin(e.heading);
+    if (ahead > reachAhead(e.heading) * holdAt) return [-speed, 0];
+    e.mode = 'hold';
+    e.modeTime = holdSeconds;
+    e.shotTime = shotInterval / 2;
+  }
+  e.modeTime -= DT;
+  e.shotTime -= DT;
+  if (e.modeTime <= 0) e.mode = 'leave';
+  if (e.shotTime <= 0) {
+    e.shotTime += shotInterval;
+    shootAt(state, e);
+  }
+  return [0, bob];
+}
+
+function shootAt({ bullets, sub }: SimState, e: Enemy): void {
+  const angle = Math.atan2(sub.y - e.y, sub.x - e.x);
+  const { speed } = BALANCE.enemyBullet;
+  const vx = Math.cos(angle) * speed;
+  const vy = Math.sin(angle) * speed;
+  bullets.push({ kind: 'enemy', x: e.x, y: e.y, px: e.x, py: e.y, vx, vy });
+}
+
+function moveBullets({ rocks, state }: Sim): void {
+  const { camera, bullets } = state;
+  const shiftX = camera.x - camera.px;
+  const shiftY = camera.y - camera.py;
+  let kept = 0;
+  for (const b of bullets) {
+    b.x += b.vx * DT + shiftX;
+    b.y += b.vy * DT + shiftY;
+    if (outside(b, camera, 1) || bulletHits(b, state, rocks)) continue;
     bullets[kept++] = b;
   }
   bullets.length = kept;
 }
 
+/** Applies what the bullet touches; true if that uses it up. */
+function bulletHits(b: Bullet, state: SimState, rocks: readonly Rock[]): boolean {
+  const { sub, enemies, events } = state;
+  if (b.kind === 'test') {
+    if (!near(b, sub, BALANCE.sub.radius + BALANCE.testBullets.radius)) return false;
+    state.testHits++;
+    return true;
+  }
+  const radius = b.kind === 'torpedo' ? BALANCE.torpedo.radius : BALANCE.enemyBullet.radius;
+  if (rocks.some((r) => near(b, r, r.radius + radius))) {
+    events.push({ type: 'blocked', x: b.x, y: b.y });
+    return true;
+  }
+  if (b.kind === 'enemy') {
+    if (!near(b, sub, BALANCE.sub.radius + radius)) return false;
+    hurt(state, BALANCE.enemyBullet.damage);
+    return true;
+  }
+  const index = enemies.findIndex((e) => near(b, e, BALANCE.enemies[e.kind].radius + radius));
+  if (index < 0) return false;
+  const enemy = enemies[index]!;
+  enemy.health -= BALANCE.torpedo.damage;
+  if (enemy.health > 0) {
+    events.push({ type: 'hit', x: b.x, y: b.y });
+  } else {
+    events.push({ type: 'destroyed', x: enemy.x, y: enemy.y });
+    enemies.splice(index, 1);
+    dropCoins(state, enemy);
+  }
+  return true;
+}
+
+/** GDD §4.2: returns false while the boat is invulnerable. */
+function hurt(state: SimState, amount: number): boolean {
+  const { sub } = state;
+  if (sub.invulnerable > 0 || sub.health <= 0) return false;
+  sub.health = Math.max(0, sub.health - amount);
+  sub.invulnerable = BALANCE.sub.invulnerableSeconds;
+  state.events.push({ type: 'hurt', x: sub.x, y: sub.y });
+  return true;
+}
+
+/** GDD §4.5 */
+function touchRocks({ rocks, state }: Sim): void {
+  if (rocks.some((r) => near(state.sub, r, r.radius + BALANCE.sub.radius))) {
+    hurt(state, BALANCE.rockDamage);
+  }
+}
+
+function dropCoins(state: SimState, enemy: Enemy): void {
+  const { coins } = BALANCE.enemies[enemy.kind];
+  for (let i = 0; i < coins; i++) {
+    const angle = (i / coins) * Math.PI * 2;
+    const spread = coins > 1 ? 0.9 : 0;
+    const x = enemy.x + Math.cos(angle) * spread;
+    const y = enemy.y + Math.sin(angle) * spread;
+    state.coins.push({ x, y, px: x, py: y, until: state.distance + BALANCE.view.width + 4 });
+  }
+}
+
+/** GDD §5: coins stay where they are; close ones are drawn to the boat. */
+function moveCoins(state: SimState): void {
+  const { sub, coins } = state;
+  const { pickUp, magnet, magnetSpeed } = BALANCE.coin;
+  let kept = 0;
+  for (const c of coins) {
+    if (state.distance > c.until) continue;
+    const dx = sub.x - c.x;
+    const dy = sub.y - c.y;
+    const gap = Math.hypot(dx, dy);
+    if (gap < pickUp) {
+      state.coinsCollected++;
+      state.events.push({ type: 'coin', x: c.x, y: c.y });
+      continue;
+    }
+    if (gap < magnet) {
+      c.x += (dx / gap) * magnetSpeed * DT;
+      c.y += (dy / gap) * magnetSpeed * DT;
+    }
+    coins[kept++] = c;
+  }
+  coins.length = kept;
+}
+
 /** GDD §4.1: the boat fires by itself, always in the direction of travel. */
 function fire(state: SimState): void {
-  state.cooldown -= BALANCE.tickSeconds;
+  state.cooldown -= DT;
   if (state.cooldown > 1e-9) return;
   const { interval, speed, muzzle } = BALANCE.torpedo;
   state.cooldown += interval;
@@ -189,6 +473,22 @@ function keepTestBullets({ bullets, camera, rng, testBullets }: SimState): void 
     const vy = Math.sin(aim) * speed;
     bullets.push({ kind: 'test', x, y, px: x, py: y, vx, vy });
   }
+}
+
+interface Point {
+  x: number;
+  y: number;
+}
+
+function near(a: Point, b: Point, reach: number): boolean {
+  return (a.x - b.x) ** 2 + (a.y - b.y) ** 2 < reach * reach;
+}
+
+function outside(a: Point, camera: Point, margin: number): boolean {
+  return (
+    Math.abs(a.x - camera.x) > HALF_WIDTH + margin ||
+    Math.abs(a.y - camera.y) > HALF_HEIGHT + margin
+  );
 }
 
 function clamp(value: number, limit: number): number {
