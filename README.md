@@ -5,8 +5,8 @@ collect coins, upgrade your boat and defeat the bosses of the deep.
 
 **Play:** https://patst.github.io/deep-dive-game/
 
-Status: M1. One level with three kinds of enemies, coins, health and saving. Next is the shop; see the
-[milestones](docs/milestones.md).
+Status: M2. Three levels, a shop with upgrades, and features that unlock step by step. Next is the first
+boss; see the [milestones](docs/milestones.md).
 
 ```bash
 npm install

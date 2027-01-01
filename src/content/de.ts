@@ -1,14 +1,22 @@
-import type { Direction } from '../core';
+import type { Direction, EnemyKind, FeatureId, UpgradeId } from '../core';
 
+const number = (n: number) => n.toLocaleString('de-DE', { maximumFractionDigits: 1 });
+/** A value with its unit, and with the value after the next step if there is one. */
+const change = (unit: string) => (now: number, then?: number) =>
+  `${number(now)}${then === undefined ? '' : ` → ${number(then)}`} ${unit}`;
 const coins = (n: number) => (n === 1 ? '1 Münze' : `${n} Münzen`);
 
 /** Every text the player sees. */
 export const de = {
   title: 'Deep Dive',
-  levels: { 'reef-and-trench': 'Riff und Graben' } as Record<string, string>,
+  levels: {
+    'reef-and-trench': { name: 'Riff und Graben', about: 'Zum Kennenlernen' },
+    chimney: { name: 'Der Kamin', about: 'Erst runter, dann rauf' },
+    'deep-sea': { name: 'Die Tiefsee', about: 'Zähe Gegner' },
+  } as Record<string, { name: string; about: string }>,
   controls: {
-    touch: 'Ziehe mit dem Finger, um zu steuern',
-    desktop: 'Steuere mit den Pfeiltasten, WASD oder der Maus (ziehen)',
+    touch: 'Ziehe mit dem Finger, um zu steuern. Dein Boot schießt von selbst.',
+    desktop: 'Steuere mit Pfeiltasten, WASD oder Maus (ziehen). Dein Boot schießt von selbst.',
   },
   turn: {
     right: '→ Nach rechts!',
@@ -19,19 +27,56 @@ export const de = {
   depth: (metres: number) => `Tiefe ${metres} m`,
   health: (now: number, max: number) => `Leben: ${now} von ${max}`,
   coins: (n: number) => `Münzen: ${n}`,
-  start: {
-    intro: 'Sammle Münzen, schieße Gegner ab und weiche den hellen Felsen aus.',
-    total: (n: number) => `Du hast ${coins(n)}.`,
-    won: '★ schon geschafft',
-    dive: 'Abtauchen',
+  tips: {
+    fish: 'Piranhas! Schieß sie ab oder weich ihnen aus.',
+    mine: 'Seeminen nicht rammen: Das kostet zwei Herzen!',
+    puffer: 'Ein Kugelfisch zielt auf dich. Bleib in Bewegung!',
+    rock: 'Achtung, heller Fels: Berühren kostet ein Herz.',
+  } satisfies Record<EnemyKind | 'rock', string>,
+  map: {
+    won: '★ Geschafft',
+    open: 'Tauchen',
+    locked: (before: string) => `Schaffe zuerst „${before}“`,
+    shop: 'Werft',
   },
+  shop: {
+    title: 'Werft',
+    back: 'Zur Karte',
+    step: (now: number, max: number) => `Stufe ${now} von ${max}`,
+    full: 'Voll ausgebaut',
+    missing: (n: number) => `Noch ${coins(n)}`,
+    buy: (price: number, name: string) => `${name} verbessern für ${coins(price)}`,
+  },
+  upgrades: {
+    health: { name: 'Panzerung', value: change('Herzen') },
+    fireRate: { name: 'Schnellfeuer', value: change('Schüsse/s') },
+    attack: { name: 'Starke Torpedos', value: change('Schaden') },
+  } satisfies Record<UpgradeId, { name: string; value: ReturnType<typeof change> }>,
+  features: {
+    shop: {
+      title: 'Neu: die Werft',
+      lines: [
+        'Hier verbesserst du dein Boot mit deinen Münzen.',
+        'Panzerung gibt dir mehr Herzen, Schnellfeuer mehr Torpedos.',
+      ],
+    },
+    attack: {
+      title: 'Neu: Starke Torpedos',
+      lines: [
+        'In der Tiefsee halten Gegner doppelt so viel aus.',
+        'In der Werft gibt es jetzt Torpedos mit mehr Schaden.',
+      ],
+    },
+  } satisfies Record<FeatureId, { title: string; lines: string[] }>,
+  toShop: 'Zur Werft',
+  later: 'Später',
   pause: { open: 'Pause', title: 'Pause', resume: 'Weiter', quit: 'Aufhören' },
   won: 'Geschafft!',
   lost: 'Boot kaputt!',
   result: (n: number, total: number) => `Gesammelt: ${coins(n)}. Insgesamt: ${coins(total)}.`,
   kept: 'Die Münzen behältst du.',
   again: 'Nochmal tauchen',
-  menu: 'Zum Start',
+  menu: 'Zur Karte',
   rotate: 'Bitte drehe dein Handy ins Querformat',
   noWebGl: 'Dein Browser kann keine 3D-Grafik anzeigen (WebGL fehlt).',
   testLoad: (fps: number, slowest: number, bullets: number, hits: number) =>

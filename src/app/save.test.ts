@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { RunBank, saveKey, SaveStore, type SaveStorage } from './save';
 
+const EMPTY = { version: 2, coins: 0, levelsWon: [], upgrades: {}, seen: [] };
+
 function memory(initial?: string) {
   const values = new Map<string, string>();
   if (initial !== undefined) values.set('k', initial);
@@ -19,21 +21,34 @@ describe('save (ADR-0007)', () => {
 
   it('starts empty and keeps changes', () => {
     const { storage } = memory();
-    expect(new SaveStore(storage, 'k').load()).toEqual({ version: 1, coins: 0, levelsWon: [] });
+    expect(new SaveStore(storage, 'k').load()).toEqual(EMPTY);
     new SaveStore(storage, 'k').update((d) => d.levelsWon.push('a'));
     expect(new SaveStore(storage, 'k').load().levelsWon).toEqual(['a']);
   });
 
-  it.each(['not json', 'null', '{"version":1,"coins":"x","levelsWon":7}', '{"coins":-5}'])(
-    'survives a broken save: %s',
-    (raw) => {
-      expect(new SaveStore(memory(raw).storage, 'k').load()).toEqual({
-        version: 1,
-        coins: 0,
-        levelsWon: [],
-      });
-    },
-  );
+  it.each([
+    'not json',
+    'null',
+    '{"version":1,"coins":"x","levelsWon":7}',
+    '{"coins":-5}',
+    '{"version":2,"upgrades":null,"seen":{}}',
+  ])('survives a broken save: %s', (raw) => {
+    expect(new SaveStore(memory(raw).storage, 'k').load()).toEqual(EMPTY);
+  });
+
+  it('takes over a save from version 1', () => {
+    const { storage } = memory('{"version":1,"coins":140,"levelsWon":["reef-and-trench"]}');
+    expect(new SaveStore(storage, 'k').load()).toEqual({
+      ...EMPTY,
+      coins: 140,
+      levelsWon: ['reef-and-trench'],
+    });
+  });
+
+  it('keeps upgrades and ignores impossible ones', () => {
+    const { storage } = memory('{"version":2,"upgrades":{"health":2,"attack":99,"x":1}}');
+    expect(new SaveStore(storage, 'k').load().upgrades).toEqual({ health: 2, attack: 5 });
+  });
 
   it('never overwrites a save from a newer version', () => {
     const newer = '{"version":99,"coins":500}';

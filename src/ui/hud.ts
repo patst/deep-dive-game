@@ -7,15 +7,16 @@ export interface HudView {
   coins: number;
   depth: number;
   turn: Direction | null;
-  controls: string | null;
+  /** Explanation shown when there is no turn to announce. */
+  tip: string | null;
+  /** On the way up the boat is at the bottom, so the hint moves to the top. */
+  hintOnTop: boolean;
 }
 
 /** In-game display, updated directly in the DOM (ADR-0002). Only writes what has changed. */
 export class Hud {
   private readonly game: HTMLElement;
   private readonly health: HTMLElement;
-  private readonly healthFill = document.createElement('div');
-  private readonly healthText = document.createElement('span');
   private readonly coins: HTMLElement;
   private readonly depth: HTMLElement;
   private readonly hint: HTMLElement;
@@ -28,7 +29,6 @@ export class Hud {
     this.game.hidden = true;
     this.health = add(this.game, 'health');
     this.health.setAttribute('role', 'img');
-    this.health.append(this.healthFill, this.healthText);
     this.coins = add(this.game, 'coins');
     this.coins.setAttribute('role', 'img');
     this.depth = add(this.game, 'depth');
@@ -52,16 +52,17 @@ export class Hud {
   }
 
   update(view: HudView): void {
-    if (setText(this.healthText, String(view.health))) {
-      this.healthFill.style.width = `${(100 * view.health) / view.maxHealth}%`;
-      this.health.classList.toggle('low', view.health <= view.maxHealth * 0.3);
+    const lost = view.maxHealth - view.health;
+    if (setText(this.health, '♥'.repeat(view.health) + '♡'.repeat(lost))) {
+      this.health.classList.toggle('low', view.health === 1);
       this.health.setAttribute('aria-label', de.health(view.health, view.maxHealth));
     }
     if (setText(this.coins, String(view.coins))) {
       this.coins.setAttribute('aria-label', de.coins(view.coins));
     }
     setText(this.depth, de.depth(view.depth));
-    setText(this.hint, view.turn ? de.turn[view.turn] : (view.controls ?? ''));
+    setText(this.hint, view.turn ? de.turn[view.turn] : (view.tip ?? ''));
+    this.hint.classList.toggle('top', view.hintOnTop);
     this.hint.classList.toggle('turn', view.turn !== null);
   }
 

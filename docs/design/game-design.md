@@ -45,7 +45,7 @@ The boat fires by itself in the direction of travel. `[Decided]` One torpedo eve
 
 ### 4.2 Health
 
-Health starts at 10. At zero the level is lost and starts again from the beginning; there are no
+Health starts at 3 and is shown as hearts. At zero the level is lost and starts again from the beginning; there are no
 checkpoints. `[Decided]` After every loss of health the boat blinks and can't be hurt for 1.5 s.
 `[Proposed]`
 
@@ -68,6 +68,8 @@ Three types for the first level. All of them swim ahead of the boat in any scrol
 - A rammed piranha or mine breaks but drops no coins.
 - Enemies swim through rock; torpedoes and bullets are stopped by it.
 
+A level can make all enemies tougher: in level 3 they need twice as many torpedoes. `[Proposed]`
+
 ### 4.5 Rock
 
 Light brown rock costs 1 health when touched `[Decided]`. Blue-grey rock in the background and around
@@ -78,12 +80,46 @@ the play area is decoration. `[Proposed]`
 - **Coins** are collected in levels and kept after a win, a loss or quitting. Levels can be replayed
   for the full amount; shop prices rise with each upgrade. `[Decided]`
   They lie in trails or are dropped by enemies, and close ones are drawn to the boat. `[Proposed]`
-- **Upgrades** (M2): attack power, attack speed, health. `[Decided]`
+- **Upgrades:** attack power, attack speed, health. `[Decided]` See §5.1.
 - **Skill points** come only from the first victory over each boss, so their total is limited.
   Later victories give coins. `[Decided]`
 - **Skills** (M4) are bought with skill points, which can be reassigned for free. `[Decided]`
   First ideas: homing torpedo, shield, sonar pulse. `[Proposed]`
 - **Skill upgrades** (M6) and **gems in sockets** (M7) follow later. `[Decided]`
+
+### 5.1 Upgrades
+
+Each has 5 steps. Every further step costs 1.5 times as much. Numbers `[Proposed]`.
+
+| Upgrade                  | Base      | Each step | First price |
+| ------------------------ | --------- | --------- | ----------- |
+| Panzerung (health)       | 3 hearts  | +1        | 60 coins    |
+| Schnellfeuer (fire rate) | 4 shots/s | +15 %     | 60 coins    |
+| Starke Torpedos (attack) | 1 damage  | +0.5      | 80 coins    |
+
+### 5.2 Unlocking and explaining
+
+New features appear step by step, so that each can be explained. `[Decided]` A feature has a list of
+conditions, and any one of them is enough. Levels won unlock the basics; defeated bosses will unlock
+skills (M3, M4). `[Proposed]`
+
+| What         | Unlocked by                                                 |
+| ------------ | ----------------------------------------------------------- |
+| Next level   | Winning the level before it                                 |
+| Shop (Werft) | Winning level 1, or owning enough coins for a first upgrade |
+| Attack power | Winning level 2, right before enemies get tougher           |
+
+- A dialog explains each new feature once, before the map or the next dive.
+- During a dive, a short hint explains each enemy and rock the first time it comes into view.
+- What has been explained stays unlocked.
+
+### 5.3 Levels
+
+| #   | Name            | Directions                    | New                                  |
+| --- | --------------- | ----------------------------- | ------------------------------------ |
+| 1   | Riff und Graben | right, down, right            | Introduction; difficulty `[Decided]` |
+| 2   | Der Kamin       | right, down, right, up, right | The way up, more enemies at once     |
+| 3   | Die Tiefsee     | down, left, down, right       | Tougher enemies, the way left        |
 
 ## 6. Look
 
@@ -95,6 +131,8 @@ Stylised low-poly 3D, built in code for now. Water gets darker with depth. `[Pro
 
 ## 8. Decision log
 
-| Date       | Decision                                                                             |
-| ---------- | ------------------------------------------------------------------------------------ |
-| 2027-01-01 | Submarine as the vehicle; all recommended answers Q1–Q8 accepted (open-questions.md) |
+| Date       | Decision                                                                                     |
+| ---------- | -------------------------------------------------------------------------------------------- |
+| 2027-01-01 | Submarine as the vehicle; all recommended answers Q1–Q8 accepted (open-questions.md)         |
+| 2027-01-01 | Health starts at 3 instead of 10: level 1 was too easy to lose; its enemies stay as they are |
+| 2027-01-01 | New features are unlocked by progression and explained                                       |

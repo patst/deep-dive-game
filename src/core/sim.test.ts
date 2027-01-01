@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { BALANCE } from './balance';
 import type { LevelDef } from './level';
 import { createSim, stepSim, type Sim, type TickInput } from './sim';
+import { computeStats } from './stats';
 
 /** Empty water: right 0–70, down 89–144, right again until 223. */
 const TEST_DIVE: LevelDef = {
   id: 'test',
+  startDepth: 10,
+  toughness: 1,
   segments: [
     { direction: 'right', length: 70 },
     { direction: 'down', length: 55 },
@@ -163,6 +166,7 @@ describe('enemies (GDD §4.4)', () => {
 
   it('puffers stop, aim at the boat and leave again', () => {
     const sim = withEnemy('puffer', 6);
+    sim.state.sub.health = 99; // it stays in the line of fire
     run(sim, seconds(3));
     expect(sim.state.enemies[0]!.mode).toBe('hold');
     const shot = sim.state.bullets.find((b) => b.kind === 'enemy')!;
@@ -183,16 +187,16 @@ describe('enemies (GDD §4.4)', () => {
 describe('health (GDD §4.2)', () => {
   const rockAhead: LevelDef = { ...TEST_DIVE, rocks: [{ at: 10, across: 0, radius: 2 }] };
 
-  it('starts at 10', () => {
-    expect(createSim(TEST_DIVE).state.sub.health).toBe(10);
+  it('starts at 3', () => {
+    expect(createSim(TEST_DIVE).state.sub.health).toBe(3);
   });
 
   it('loses 1 at a rock and is then invulnerable for a moment', () => {
     const sim = createSim(rockAhead);
-    while (sim.state.sub.health === 10) stepSim(sim, IDLE);
-    expect(sim.state.sub.health).toBe(9);
+    while (sim.state.sub.health === 3) stepSim(sim, IDLE);
+    expect(sim.state.sub.health).toBe(2);
     run(sim, seconds(0.5)); // still touching it
-    expect(sim.state.sub.health).toBe(9);
+    expect(sim.state.sub.health).toBe(2);
   });
 
   it('rocks stop torpedoes', () => {
@@ -210,7 +214,7 @@ describe('health (GDD §4.2)', () => {
     const { x, y } = sim.state.sub;
     sim.state.bullets.push({ kind: 'enemy', x: x + 1, y, px: x, py: y, vx: -9, vy: 0 });
     run(sim, 10);
-    expect(sim.state.sub.health).toBe(9);
+    expect(sim.state.sub.health).toBe(2);
     expect(sim.state.bullets.some((b) => b.kind === 'enemy')).toBe(false);
   });
 
@@ -223,7 +227,7 @@ describe('health (GDD §4.2)', () => {
       ...{ mode: 'arrive', modeTime: 0, shotTime: 0 },
     });
     run(sim, 1);
-    expect(sim.state.sub.health).toBe(8);
+    expect(sim.state.sub.health).toBe(1);
     expect(sim.state.enemies).toHaveLength(0);
     expect(sim.state.coins).toHaveLength(0);
   });
@@ -236,6 +240,36 @@ describe('health (GDD §4.2)', () => {
     expect(sim.state.status).toBe('lost');
     expect(sim.state.sub.health).toBe(0);
     expect(sim.state.coinsCollected).toBe(7);
+  });
+});
+
+describe('stats (GDD §5.1)', () => {
+  it('a faster fire rate means more torpedoes', () => {
+    const stats = { ...computeStats([]), fireRate: 8 };
+    const sim = createSim(TEST_DIVE, { stats });
+    run(sim, seconds(0.7));
+    expect(sim.state.bullets).toHaveLength(6);
+  });
+
+  it('attack and toughness decide how many torpedoes an enemy takes', () => {
+    const hits = (attack: number, toughness: number) => {
+      const level = {
+        ...TEST_DIVE,
+        toughness,
+        spawns: [{ at: 1, enemy: 'mine', across: 0 }] as const,
+      };
+      const sim = createSim(level, { start: 1, stats: { ...computeStats([]), attack } });
+      let count = 0;
+      while (sim.state.coins.length === 0) {
+        stepSim(sim, IDLE);
+        count += sim.state.events.filter((e) => e.type === 'hit' || e.type === 'destroyed').length;
+      }
+      return count;
+    };
+    expect(hits(1, 1)).toBe(3);
+    expect(hits(1.5, 1)).toBe(2);
+    expect(hits(1, 2)).toBe(6);
+    expect(hits(2, 2)).toBe(3);
   });
 });
 

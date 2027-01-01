@@ -1,11 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from './balance';
-import { LEVEL_1 } from './level';
+import { LEVEL_3, LEVELS, type LevelDef } from './level';
 import { turnAt } from './rail';
 import { createSim, stepSim } from './sim';
+import { computeStats } from './stats';
 import { createBot } from './testing/bot';
+import { upgradeModifiers, type UpgradeLevels } from './upgrades';
 
-describe.each([LEVEL_1])('level $id', (level) => {
+/** Upgrades that players are expected to have when they get there. */
+const EXPECTED: UpgradeLevels[] = [{}, {}, { health: 2, fireRate: 2, attack: 1 }];
+
+function play(level: LevelDef, seed: number, upgrades: UpgradeLevels) {
+  const sim = createSim(level, { seed, stats: computeStats(upgradeModifiers(upgrades)) });
+  const bot = createBot();
+  while (sim.state.status === 'playing') stepSim(sim, bot(sim));
+  return sim.state;
+}
+
+describe.each([...LEVELS])('level $id', (level) => {
   it('lets no enemy appear during a turn or right before one (GDD §3.2)', () => {
     const { rail, spawns } = createSim(level);
     for (const { at } of spawns) expect(turnAt(rail, at, 10), `spawn at ${at}`).toBeNull();
@@ -31,12 +43,10 @@ describe.each([LEVEL_1])('level $id', (level) => {
     }
   });
 
-  it.each([1, 2, 3, 4, 5, 6])('can be won without upgrades (test bot, seed %d)', (seed) => {
-    const sim = createSim(level, { seed });
-    const bot = createBot();
-    while (sim.state.status === 'playing') stepSim(sim, bot(sim));
-    expect(sim.state.status).toBe('won');
-    expect(sim.state.coinsCollected).toBeGreaterThan(60);
+  it.each([1, 2, 3, 4, 5, 6])('can be won (test bot, seed %d)', (seed) => {
+    const state = play(level, seed, EXPECTED[LEVELS.indexOf(level)]!);
+    expect(state.status).toBe('won');
+    expect(state.coinsCollected).toBeGreaterThan(60);
   });
 
   it('is lost by doing nothing', () => {
@@ -45,4 +55,11 @@ describe.each([LEVEL_1])('level $id', (level) => {
     while (sim.state.status === 'playing') stepSim(sim, idle);
     expect(sim.state.status).toBe('lost');
   });
+});
+
+it('upgrades noticeably help on level 3 (M2)', () => {
+  const coins = (upgrades: UpgradeLevels) =>
+    [2, 3, 4].reduce((sum, seed) => sum + play(LEVEL_3, seed, upgrades).coinsCollected, 0);
+  // Coins measure how many enemies were defeated; the trails are the same for both.
+  expect(coins({ health: 5, fireRate: 5, attack: 5 })).toBeGreaterThan(coins({}) * 1.2);
 });

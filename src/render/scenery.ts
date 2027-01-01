@@ -12,14 +12,14 @@ import {
 const SPACING = 2.3;
 /** How far rock reaches beyond the play area; more than a wide phone can show. */
 const DEPTH = 9;
-/** Open water above this height: the first stretch has no ceiling. */
-const SURFACE = 5;
+/** Open water down to this depth in metres: no ceiling near the surface. */
+const OPEN_DEPTH = 5;
 
 /**
  * Grey-box rock around the space the play area sweeps along the rail, so every level gets
  * matching walls for free. Only decoration: the rules don't know about it.
  */
-export function createRock(rail: Rail): THREE.Object3D {
+export function createRock(rail: Rail, startDepth: number): THREE.Object3D {
   const { width, height } = BALANCE.view;
   const views = [];
   for (let s = 0; s <= rail.length; s += 1.5) views.push(sampleRail(rail, s));
@@ -30,7 +30,7 @@ export function createRock(rail: Rail): THREE.Object3D {
   const far: THREE.Matrix4[] = [];
 
   const endX = Math.max(...xs) + width / 2 + DEPTH;
-  const endY = Math.min(SURFACE, Math.max(...ys) + height / 2 + DEPTH);
+  const endY = Math.min(startDepth - OPEN_DEPTH, Math.max(...ys) + height / 2 + DEPTH);
   for (let gx = Math.min(...xs) - width / 2 - DEPTH; gx < endX; gx += SPACING) {
     for (let gy = Math.min(...ys) - height / 2 - DEPTH; gy < endY; gy += SPACING) {
       const x = gx + nextRange(rng, -0.6, 0.6);

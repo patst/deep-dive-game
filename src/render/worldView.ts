@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BALANCE, type Sim, type SimEvent, type SimState } from '../core';
+import { BALANCE, type LevelDef, type Sim, type SimEvent, type SimState } from '../core';
 import { Creatures } from './creatures';
 import { Effects } from './effects';
 import { Swarm } from './instances';
@@ -10,12 +10,12 @@ const FOV = 40;
 const DISTANCE = BALANCE.view.height / 2 / Math.tan(THREE.MathUtils.degToRad(FOV / 2));
 const SHALLOW = new THREE.Color(0x1f7f95);
 const DEEP = new THREE.Color(0x06202e);
-/** World depth at which the water is darkest. */
-const DARK_AT = 130;
+/** Depth in metres at which the water is darkest. */
+const DARK_AT = 140;
 
 const lerp = THREE.MathUtils.lerp;
 
-/** Draws one level. Reads the simulation state only, interpolated between the last two ticks. */
+/** Draws the current level. Reads the simulation state only, interpolated between the last two ticks. */
 export class WorldView {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
@@ -31,11 +31,13 @@ export class WorldView {
   private readonly bullets: Swarm;
   private readonly coins: Swarm;
   private readonly matrix = new THREE.Matrix4();
+  private scenery: THREE.Object3D[] = [];
+  private level: LevelDef | null = null;
   private time = 0;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
-    sim: Sim,
+    maxTestBullets: number,
     lowQuality: boolean,
   ) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !lowQuality });
@@ -49,7 +51,7 @@ export class WorldView {
     const torpedo = new THREE.CapsuleGeometry(0.16, 0.6, 3, 8).rotateZ(Math.PI / 2);
     this.torpedoes = new Swarm(torpedo, glow(0xffe08a), 64);
     const ball = new THREE.IcosahedronGeometry(BALANCE.enemyBullet.radius, 1);
-    this.bullets = new Swarm(ball, glow(0xff5fa2), sim.state.testBullets + 128);
+    this.bullets = new Swarm(ball, glow(0xff5fa2), maxTestBullets + 128);
     const coin = new THREE.CylinderGeometry(0.42, 0.42, 0.14, 14).rotateX(Math.PI / 2);
     const gold = new THREE.MeshLambertMaterial({ color: 0xffc832, emissive: 0x8a5a00 });
     this.coins = new Swarm(coin, gold, 160);
@@ -57,8 +59,6 @@ export class WorldView {
     this.scene.add(
       this.sun,
       key,
-      createRock(sim.rail),
-      createObstacles(sim.rocks),
       this.submarine.object,
       this.plankton.object,
       this.creatures.object,
@@ -77,8 +77,14 @@ export class WorldView {
     return (2 * DISTANCE * Math.tan(halfAngle)) / this.canvas.clientHeight;
   }
 
-  /** Call when a new run of the same level starts. */
-  reset(): void {
+  /** Call when a new run starts. Builds the scenery if the level has changed. */
+  reset(level: LevelDef, sim: Sim): void {
+    if (level !== this.level) {
+      for (const object of this.scenery) dispose(object);
+      this.scenery = [createRock(sim.rail, level.startDepth), createObstacles(sim.rocks)];
+      this.scene.add(...this.scenery);
+      this.level = level;
+    }
     this.creatures.reset();
     this.effects.reset();
   }
@@ -95,7 +101,7 @@ export class WorldView {
     const heading = lerp(camera.pHeading, camera.heading, alpha);
     this.camera.position.set(x, y, DISTANCE);
 
-    const depth = THREE.MathUtils.clamp(-y / DARK_AT, 0, 1);
+    const depth = THREE.MathUtils.clamp(((this.level?.startDepth ?? 0) - y) / DARK_AT, 0, 1);
     this.water.lerpColors(SHALLOW, DEEP, depth);
     this.fog.color.copy(this.water);
     this.sun.intensity = lerp(2.6, 1.7, depth);
@@ -160,4 +166,15 @@ export class WorldView {
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(clientWidth, clientHeight, false);
   }
+}
+
+/** Takes an object out of the scene and frees its memory on the graphics card. */
+function dispose(object: THREE.Object3D): void {
+  object.removeFromParent();
+  object.traverse((child) => {
+    if (!(child instanceof THREE.InstancedMesh)) return;
+    child.geometry.dispose();
+    (child.material as THREE.Material).dispose();
+    child.dispose();
+  });
 }

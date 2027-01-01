@@ -3,125 +3,166 @@ import { installDebugApi } from './app/debugApi';
 import { FrameStats } from './app/frameStats';
 import { InputCollector } from './app/input';
 import { browserStorage, RunBank, saveKey, SaveStore } from './app/save';
+import { tipInView, tipKey } from './app/tips';
 import { de } from './content/de';
-import { BALANCE, createSim, LEVEL_1, stepSim, turnAt } from './core';
+import {
+  BALANCE,
+  buyUpgrade,
+  computeStats,
+  createSim,
+  featureToExplain,
+  isLevelOpen,
+  LEVELS,
+  stepSim,
+  turnAt,
+  upgradeModifiers,
+  type LevelDef,
+} from './core';
 import { WorldView } from './render/worldView';
 import { Hud } from './ui/hud';
-import { Panel } from './ui/panel';
+import { createMenus, type Screen } from './ui/menus';
 
 const PORTRAIT = '(orientation: portrait) and (pointer: coarse)';
 /** Distance before a turn at which it is announced. */
 const TURN_NOTICE = 8;
-const CONTROLS_SECONDS = 5;
+const TIP_SECONDS = 4;
 /** The last explosion stays visible for a moment before the result appears. */
 const RESULT_DELAY = 0.9;
 
 /** Fixed-tick game loop (ADR-0003): input → ticks → draw, interpolated between ticks. */
 function boot(canvas: HTMLCanvasElement, hudRoot: HTMLElement): void {
   const params = new URLSearchParams(location.search);
-  const level = LEVEL_1;
-  const newSim = (start: number) =>
-    createSim(level, {
-      seed: Number(params.get('seed')) || Math.floor(Math.random() * 2 ** 31),
-      start,
-      testBullets: Number(params.get('bullets')) || 0,
-      health: Number(params.get('health')) || undefined,
-    });
-  // `?start=N` is for testing and counts for the first dive only.
-  let start = Number(params.get('start')) || 0;
-  let sim = newSim(start);
+  const testBullets = Number(params.get('bullets')) || 0;
+  const store = new SaveStore(browserStorage(), saveKey(location.pathname));
 
   let view: WorldView;
   try {
-    view = new WorldView(canvas, sim, params.get('quality') === 'low');
+    const maxTestBullets = Math.min(Math.max(testBullets, 0), BALANCE.testBullets.max);
+    view = new WorldView(canvas, maxTestBullets, params.get('quality') === 'low');
   } catch (error) {
     console.error(error);
     showOver(hudRoot, 'fatal', de.noWebGl);
     return;
   }
 
-  const store = new SaveStore(browserStorage(), saveKey(location.pathname));
-  let bank = new RunBank(store);
-  let phase: 'start' | 'diving' | 'paused' | 'over' = 'start';
-  let overFor = 0;
-
-  const input = new InputCollector(canvas, () => view.unitsPerPixel());
-  const hud = new Hud(hudRoot, () => pause());
-  const panel = new Panel(hudRoot);
-  showOver(hudRoot, 'rotate', `📱↻ ${de.rotate}`);
-
-  const resume = () => {
-    panel.hide();
-    input.reset();
-    phase = 'diving';
+  /** `?start=N` is for testing and counts for the first dive only. */
+  let start = Number(params.get('start')) || 0;
+  const newSim = (def: LevelDef) => {
+    const stats = computeStats(upgradeModifiers(store.load().upgrades));
+    return createSim(def, {
+      seed: Number(params.get('seed')) || Math.floor(Math.random() * 2 ** 31),
+      start,
+      testBullets,
+      stats: { ...stats, health: Number(params.get('health')) || stats.health },
+    });
   };
-  const dive = () => {
-    sim = newSim(start);
-    start = 0;
+  const openLevels = LEVELS.filter((def) => isLevelOpen(store.load(), def));
+  let level = openLevels.at(-1)!;
+  let sim = newSim(level);
+  let bank = new RunBank(store);
+  let phase: 'menu' | 'diving' | 'paused' = 'menu';
+  let overFor = 0;
+  let tip: { text: string; left: number } | null = null;
+  let seen: readonly string[] = [];
+
+  const prepare = () => {
+    sim = newSim(level);
     bank = new RunBank(store);
     overFor = 0;
-    view.reset();
+    view.reset(level, sim);
+  };
+  const dive = (def: LevelDef) => {
+    level = def;
+    prepare();
+    start = 0;
+    const { seen: known, levelsWon } = store.load();
+    seen = known;
+    // Whoever has won a level knows how to steer.
+    const controls = de.controls[touch ? 'touch' : 'desktop'];
+    tip = levelsWon.length === 0 ? { text: controls, left: TIP_SECONDS } : null;
     hud.setVisible(true);
     resume();
   };
-  const showStart = () => {
-    phase = 'start';
-    sim = newSim(start);
-    view.reset();
-    hud.setVisible(false);
-    const { coins, levelsWon } = store.load();
-    const won = levelsWon.includes(level.id) ? `  ${de.start.won}` : '';
-    panel.show({
-      name: 'start',
-      title: de.title,
-      lines: [`${de.levels[level.id]}${won}`, de.start.intro, de.start.total(coins)],
-      buttons: [{ id: 'dive', label: de.start.dive, onPress: dive }],
-    });
+  const resume = () => {
+    show(null);
+    // A focused button that is gone must not swallow the keys.
+    canvas.focus();
+    input.reset();
+    phase = 'diving';
   };
   const pause = () => {
     if (phase !== 'diving' || sim.state.status !== 'playing') return;
     phase = 'paused';
-    panel.show({
-      name: 'pause',
-      title: de.pause.title,
-      lines: [de.kept],
-      buttons: [
-        { id: 'resume', label: de.pause.resume, onPress: resume },
-        {
-          id: 'quit',
-          label: de.pause.quit,
-          onPress: () => {
-            bank.deposit(sim.state.coinsCollected);
-            showStart();
-          },
-        },
-      ],
-    });
+    show({ name: 'pause' });
   };
-  const showResult = () => {
-    phase = 'over';
-    const { status, coinsCollected } = sim.state;
-    const total = store.load().coins;
-    panel.show({
-      name: status,
-      title: status === 'won' ? de.won : de.lost,
-      lines: [
-        de.result(coinsCollected, total),
-        ...(status === 'lost' && coinsCollected > 0 ? [de.kept] : []),
-      ],
-      buttons: [
-        { id: 'again', label: de.again, onPress: dive },
-        { id: 'menu', label: de.menu, onPress: showStart },
-      ],
-    });
+  const openMenu = (screen: Screen) => {
+    phase = 'menu';
+    hud.setVisible(false);
+    show(screen);
   };
+  /** Explains new features first, if there are any (GDD §5.2), then goes on. */
+  let afterFeatures = () => {};
+  const explainThen = (next: () => void) => {
+    const feature = featureToExplain(store.load());
+    if (!feature) return next();
+    afterFeatures = next;
+    openMenu({ name: 'feature', feature });
+  };
+  const openMap = () =>
+    explainThen(() => {
+      prepare();
+      openMenu({ name: 'map' });
+    });
+
+  const show = (screen: Screen | null) => showMenu(screen, store.load());
+  const input = new InputCollector(canvas, () => view.unitsPerPixel());
+  const hud = new Hud(hudRoot, pause);
+  const showMenu = createMenus(hudRoot, {
+    dive,
+    again: () => explainThen(() => dive(level)),
+    resume,
+    quit: () => {
+      bank.deposit(sim.state.coinsCollected);
+      openMap();
+    },
+    openMap,
+    openShop: () => openMenu({ name: 'shop' }),
+    explained: (feature, goToShop) => {
+      store.update((data) => data.seen.push(feature));
+      if (goToShop) openMenu({ name: 'shop' });
+      else explainThen(afterFeatures);
+    },
+    buy: (id) => {
+      store.update((data) => buyUpgrade(data, id));
+      show({ name: 'shop' });
+    },
+  });
+  showOver(hudRoot, 'rotate', `📱↻ ${de.rotate}`);
+
   /** GDD §5: coins are safe as soon as the run ends. */
   const saveResult = () => {
     bank.deposit(sim.state.coinsCollected);
     if (sim.state.status !== 'won') return;
-    if (!store.load().levelsWon.includes(level.id)) {
-      store.update((data) => data.levelsWon.push(level.id));
+    store.update((data) => {
+      if (!data.levelsWon.includes(level.id)) data.levelsWon.push(level.id);
+    });
+  };
+  const showResult = () => {
+    const { status, coinsCollected } = sim.state;
+    if (status === 'playing') return;
+    phase = 'menu';
+    show({ name: status, collected: coinsCollected });
+  };
+  const updateTip = (dt: number) => {
+    if (tip) {
+      tip.left -= dt;
+      if (tip.left > 0) return;
+      tip = null;
     }
+    const found = tipInView(sim, seen);
+    if (!found) return;
+    tip = { text: de.tips[found], left: TIP_SECONDS };
+    seen = store.update((data) => data.seen.push(tipKey(found))).seen;
   };
 
   // Closing the tab or switching apps must not cost any coins.
@@ -143,7 +184,7 @@ function boot(canvas: HTMLCanvasElement, hudRoot: HTMLElement): void {
   const touch = window.matchMedia('(pointer: coarse)').matches;
   const stats = new FrameStats();
   installDebugApi(() => sim.state);
-  showStart();
+  openMap();
 
   const tick = BALANCE.tickSeconds;
   let accumulator = 0;
@@ -169,6 +210,7 @@ function boot(canvas: HTMLCanvasElement, hudRoot: HTMLElement): void {
         if (state.events.some((e) => e.type === 'hurt')) hud.hurt();
         if (wasPlaying && state.status !== 'playing') saveResult();
       }
+      updateTip(dt);
       if (state.status !== 'playing') {
         overFor += dt;
         if (overFor >= RESULT_DELAY) showResult();
@@ -180,10 +222,10 @@ function boot(canvas: HTMLCanvasElement, hudRoot: HTMLElement): void {
       health: state.sub.health,
       maxHealth: state.sub.maxHealth,
       coins: state.coinsCollected,
-      depth: Math.round(Math.max(0, 10 - state.sub.y)),
+      depth: Math.round(Math.max(0, level.startDepth - state.sub.y)),
       turn: turnAt(rail, state.distance, TURN_NOTICE),
-      controls:
-        state.tick * tick < CONTROLS_SECONDS ? de.controls[touch ? 'touch' : 'desktop'] : null,
+      tip: tip?.text ?? null,
+      hintOnTop: Math.sin(state.camera.heading) > 0.5,
     });
     if (stats.add(elapsed) && state.testBullets > 0) {
       hud.showLoad(de.testLoad(stats.fps, stats.slowest, state.bullets.length, state.testHits));
