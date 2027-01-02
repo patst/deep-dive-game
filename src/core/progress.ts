@@ -1,6 +1,7 @@
 import { BALANCE } from './balance';
 import { BOSS_KINDS } from './boss';
 import { LEVELS, type LevelDef } from './level';
+import { affordableSkills, skillCost, type SkillId } from './skills';
 import { nextPrice, UPGRADES, type UpgradeId, type UpgradeLevels } from './upgrades';
 
 /** What the player has achieved; part of the save (ADR-0007). */
@@ -10,14 +11,16 @@ export interface Progress {
   /** Skill points are derived from this, never stored (ADR-0007). */
   bossesDefeated: string[];
   upgrades: UpgradeLevels;
+  /** Bought with skill points; can be given back at any time. */
+  skills: SkillId[];
   /** Features and tips that have been explained. */
   seen: string[];
 }
 
-/** GDD §5.2. More kinds follow, e.g. a defeated boss for the skills in M4. */
-export type Condition = { levelWon: string } | { coins: number };
+/** GDD §5.2 */
+export type Condition = { levelWon: string } | { coins: number } | { skillPoints: number };
 
-export type FeatureId = 'shop' | 'attack';
+export type FeatureId = 'shop' | 'attack' | 'skills';
 
 /** Parts of the game that appear step by step. Any one of the conditions is enough. */
 const FEATURES: readonly { id: FeatureId; unlockedBy: readonly Condition[] }[] = [
@@ -27,12 +30,13 @@ const FEATURES: readonly { id: FeatureId; unlockedBy: readonly Condition[] }[] =
     unlockedBy: [{ levelWon: LEVELS[0]!.id }, { coins: Math.min(...UPGRADES.map((u) => u.price)) }],
   },
   { id: 'attack', unlockedBy: [{ levelWon: LEVELS[1]!.id }] },
+  { id: 'skills', unlockedBy: [{ skillPoints: 1 }] },
 ];
 
 function meets(progress: Progress, condition: Condition): boolean {
-  return 'levelWon' in condition
-    ? progress.levelsWon.includes(condition.levelWon)
-    : progress.coins >= condition.coins;
+  if ('levelWon' in condition) return progress.levelsWon.includes(condition.levelWon);
+  if ('coins' in condition) return progress.coins >= condition.coins;
+  return skillPoints(progress) >= condition.skillPoints;
 }
 
 /** What has been explained stays unlocked, also after the coins are spent. */
@@ -81,11 +85,25 @@ export function recordVictory(progress: Progress, { id, boss }: LevelDef): Rewar
   return { skillPoints, coins: 0 };
 }
 
+/** All skill points ever earned. */
 export function skillPoints(progress: Progress): number {
   return BOSS_KINDS.filter((kind) => progress.bossesDefeated.includes(kind)).reduce(
     (sum, kind) => sum + BALANCE.bosses[kind].skillPoints,
     0,
   );
+}
+
+/** Skill points that are not in use (ADR-0007). */
+export function freeSkillPoints(progress: Progress): number {
+  return progress.skills.reduce((left, id) => left - skillCost(id), skillPoints(progress));
+}
+
+/** Takes a skill, or gives it back for free. Changes `progress` only if the points reach. */
+export function toggleSkill(progress: Progress, id: SkillId): void {
+  const { skills } = progress;
+  const wanted = skills.includes(id) ? skills.filter((s) => s !== id) : [...skills, id];
+  const affordable = affordableSkills(wanted, skillPoints(progress));
+  if (affordable.length === wanted.length) progress.skills = affordable;
 }
 
 export function shopUpgrades(progress: Progress): UpgradeId[] {

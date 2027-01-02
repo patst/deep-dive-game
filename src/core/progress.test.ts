@@ -3,12 +3,14 @@ import { LEVEL_1, LEVEL_2, LEVEL_3 } from './level';
 import {
   buyUpgrade,
   featureToExplain,
+  freeSkillPoints,
   isLevelOpen,
   isLevelDone,
   isUnlocked,
   recordVictory,
   shopUpgrades,
   skillPoints,
+  toggleSkill,
   type Progress,
 } from './progress';
 import { computeStats } from './stats';
@@ -19,6 +21,7 @@ const progress = (change: Partial<Progress> = {}): Progress => ({
   levelsWon: [],
   bossesDefeated: [],
   upgrades: {},
+  skills: [],
   seen: [],
   ...change,
 });
@@ -80,6 +83,27 @@ describe('bosses and skill points (GDD §5, ADR-0007)', () => {
 
   it('a level won before it had a boss is not done yet', () => {
     expect(isLevelDone(progress({ levelsWon: [LEVEL_3.id] }), LEVEL_3)).toBe(false);
+  });
+});
+
+describe('skills (GDD §5.4, ADR-0007)', () => {
+  it('can be swapped for free, but never cost more points than there are', () => {
+    const p = progress({ bossesDefeated: ['anglerfish'] });
+    toggleSkill(p, 'sonar');
+    expect(p.skills).toEqual(['sonar']);
+    expect(freeSkillPoints(p)).toBe(0);
+    toggleSkill(p, 'shield');
+    expect(p.skills).toEqual(['sonar']);
+    toggleSkill(p, 'sonar');
+    expect(freeSkillPoints(p)).toBe(1);
+    toggleSkill(p, 'shield');
+    expect(p.skills).toEqual(['shield']);
+  });
+
+  it('are unlocked and explained after the first boss', () => {
+    const seen = ['shop', 'attack'];
+    expect(featureToExplain(progress({ seen }))).toBeNull();
+    expect(featureToExplain(progress({ seen, bossesDefeated: ['anglerfish'] }))).toBe('skills');
   });
 });
 

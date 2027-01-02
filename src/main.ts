@@ -15,6 +15,7 @@ import {
   recordVictory,
   LEVELS,
   stepSim,
+  toggleSkill,
   turnAt,
   upgradeModifiers,
   type LevelDef,
@@ -31,6 +32,8 @@ const TIP_SECONDS = 4;
 /** The last explosion stays visible for a moment before the result appears. */
 const RESULT_DELAY = 0.9;
 const BOSS_RESULT_DELAY = 1.8;
+/** In `Progress.seen`: how to use a skill has been explained. */
+const SKILL_TIP = 'tip:skill';
 const NO_REWARD: Reward = { skillPoints: 0, coins: 0 };
 
 /** Fixed-tick game loop (ADR-0003): input → ticks → draw, interpolated between ticks. */
@@ -52,11 +55,13 @@ function boot(canvas: HTMLCanvasElement, hudRoot: HTMLElement): void {
   /** `?start=N` is for testing and counts for the first dive only. */
   let start = Number(params.get('start')) || 0;
   const newSim = (def: LevelDef) => {
-    const stats = computeStats(upgradeModifiers(store.load().upgrades));
+    const { upgrades, skills } = store.load();
+    const stats = computeStats(upgradeModifiers(upgrades));
     return createSim(def, {
       seed: Number(params.get('seed')) || Math.floor(Math.random() * 2 ** 31),
       start,
       testBullets,
+      skills,
       stats: { ...stats, health: Number(params.get('health')) || stats.health },
     });
   };
@@ -81,11 +86,20 @@ function boot(canvas: HTMLCanvasElement, hudRoot: HTMLElement): void {
     level = def;
     prepare();
     start = 0;
-    const { seen: known, levelsWon } = store.load();
+    const { seen: known, levelsWon, skills } = store.load();
     seen = known;
     // Whoever has won a level knows how to steer.
     const controls = de.controls[touch ? 'touch' : 'desktop'];
     tip = levelsWon.length === 0 ? { text: controls, left: TIP_SECONDS } : null;
+    const [skill] = skills;
+    if (skill && !known.includes(SKILL_TIP)) {
+      tip = {
+        text: de.skills[touch ? 'touch' : 'desktop'](de.skill[skill].name),
+        left: TIP_SECONDS,
+      };
+      seen = store.update((data) => data.seen.push(SKILL_TIP)).seen;
+    }
+    hud.showSkills(skills);
     hud.setVisible(true);
     resume();
   };
@@ -122,7 +136,7 @@ function boot(canvas: HTMLCanvasElement, hudRoot: HTMLElement): void {
 
   const show = (screen: Screen | null) => showMenu(screen, store.load());
   const input = new InputCollector(canvas, () => view.unitsPerPixel());
-  const hud = new Hud(hudRoot, pause);
+  const hud = new Hud(hudRoot, pause, (id) => input.useSkill(id));
   const showMenu = createMenus(hudRoot, {
     dive,
     again: () => explainThen(() => dive(level)),
@@ -133,14 +147,19 @@ function boot(canvas: HTMLCanvasElement, hudRoot: HTMLElement): void {
     },
     openMap,
     openShop: () => openMenu({ name: 'shop' }),
-    explained: (feature, goToShop) => {
+    openSkills: () => openMenu({ name: 'skills' }),
+    explained: (feature, open) => {
       store.update((data) => data.seen.push(feature));
-      if (goToShop) openMenu({ name: 'shop' });
+      if (open) openMenu({ name: feature === 'skills' ? 'skills' : 'shop' });
       else explainThen(afterFeatures);
     },
     buy: (id) => {
       store.update((data) => buyUpgrade(data, id));
       show({ name: 'shop' });
+    },
+    toggleSkill: (id) => {
+      store.update((data) => toggleSkill(data, id));
+      show({ name: 'skills' });
     },
   });
   showOver(hudRoot, 'rotate', `📱↻ ${de.rotate}`);
@@ -184,6 +203,16 @@ function boot(canvas: HTMLCanvasElement, hudRoot: HTMLElement): void {
     if (e.repeat || (e.code !== 'Escape' && e.code !== 'KeyP')) return;
     if (phase === 'paused') resume();
     else pause();
+  });
+
+  // GDD §5.4: 1, 2, 3 for the skills in the order of their buttons, and the space bar for the first.
+  window.addEventListener('keydown', (e) => {
+    if (e.repeat || phase !== 'diving') return;
+    const index = e.code === 'Space' ? 0 : ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
+    const skill = sim.state.skills[index];
+    if (!skill) return;
+    e.preventDefault();
+    input.useSkill(skill.id);
   });
 
   const portrait = window.matchMedia(PORTRAIT);
@@ -234,6 +263,10 @@ function boot(canvas: HTMLCanvasElement, hudRoot: HTMLElement): void {
       turn: turnAt(rail, state.distance, TURN_NOTICE),
       tip: tip?.text ?? null,
       boss: boss && { name: de.bosses[boss.kind], share: boss.health / boss.maxHealth },
+      skills: state.skills.map(({ id, left }) => ({
+        charge: 1 - left / BALANCE.skills[id].cooldown,
+        active: id === 'shield' && state.shield > 0,
+      })),
       hintOnTop: Math.sin(state.camera.heading) > 0.5,
     });
     if (stats.add(elapsed) && state.testBullets > 0) {

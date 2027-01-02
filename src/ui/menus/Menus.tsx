@@ -1,26 +1,33 @@
 import { useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { de } from '../../content/de';
 import {
+  BALANCE,
   computeStats,
+  freeSkillPoints,
   isLevelDone,
   isLevelOpen,
   isUnlocked,
   LEVELS,
   nextPrice,
   shopUpgrades,
-  skillPoints,
+  skillCost,
+  SKILLS,
   upgradeDef,
   upgradeModifiers,
   type FeatureId,
   type LevelDef,
   type Progress,
   type Reward,
+  type SkillId,
   type UpgradeId,
 } from '../../core';
+import { SKILL_ICONS } from '../skillIcons';
 
 /** The menu on top of the game, or none. */
 export type Screen =
-  { name: 'map' | 'shop' | 'pause' } | { name: 'feature'; feature: FeatureId } | ResultScreen;
+  | { name: 'map' | 'shop' | 'skills' | 'pause' }
+  | { name: 'feature'; feature: FeatureId }
+  | ResultScreen;
 
 interface ResultScreen {
   name: 'won' | 'lost';
@@ -35,9 +42,11 @@ export interface MenuActions {
   quit: () => void;
   openMap: () => void;
   openShop: () => void;
-  /** The explanation of a new feature has been read. */
-  explained: (feature: FeatureId, goToShop: boolean) => void;
+  openSkills: () => void;
+  /** The explanation of a new feature has been read; `open` to go there now. */
+  explained: (feature: FeatureId, open: boolean) => void;
   buy: (id: UpgradeId) => void;
+  toggleSkill: (id: SkillId) => void;
 }
 
 interface MenuProps {
@@ -53,6 +62,8 @@ export function Menus({ screen, progress, actions }: MenuProps) {
       return <LevelMap progress={progress} actions={actions} />;
     case 'shop':
       return <Shop progress={progress} actions={actions} />;
+    case 'skills':
+      return <Skills progress={progress} actions={actions} />;
     case 'feature':
       return <Feature key={screen.feature} feature={screen.feature} actions={actions} />;
     case 'pause':
@@ -77,7 +88,7 @@ function Result(props: { screen: ResultScreen; total: number; actions: MenuActio
   const won = screen.name === 'won';
   const { skillPoints: points, coins } = screen.reward;
   const lines = [de.result(screen.collected, total)];
-  if (points > 0) lines.unshift(de.bossReward.skillPoints(points), de.bossReward.soon);
+  if (points > 0) lines.unshift(de.bossReward.skillPoints(points));
   if (coins > 0) lines.unshift(de.bossReward.coins(coins));
   if (!won && screen.collected > 0) lines.push(de.kept);
   const again = { 'data-testid': 'again', onClick: actions.again, children: de.again };
@@ -95,8 +106,8 @@ function Feature({ feature, actions }: { feature: FeatureId; actions: MenuAction
   const { title, lines } = de.features[feature];
   return (
     <Dialog name="feature" title={title} lines={lines}>
-      <MainButton data-testid="feature-shop" onClick={() => actions.explained(feature, true)}>
-        {de.toShop}
+      <MainButton data-testid="feature-open" onClick={() => actions.explained(feature, true)}>
+        {feature === 'skills' ? de.toSkills : de.toShop}
       </MainButton>
       <button data-testid="feature-later" onClick={() => actions.explained(feature, false)}>
         {de.later}
@@ -110,7 +121,7 @@ function LevelMap({ progress, actions }: { progress: Progress; actions: MenuActi
   // The first level that still has something to do, or the last one.
   const next = open.find((level) => !isLevelDone(progress, level)) ?? open.at(-1)!;
   return (
-    <Box name="map" title={de.title} coins={progress.coins} points={skillPoints(progress)}>
+    <Box name="map" title={de.title} coins={progress.coins} points={freeSkillPoints(progress)}>
       <ol className="cards">
         {LEVELS.map((level, i) => {
           const { name, about } = de.levels[level.id]!;
@@ -141,6 +152,11 @@ function LevelMap({ progress, actions }: { progress: Progress; actions: MenuActi
           <button data-testid="shop" onClick={actions.openShop}>
             {de.map.shop}
           </button>
+          {isUnlocked(progress, 'skills') && (
+            <button data-testid="skills" onClick={actions.openSkills}>
+              {de.map.skills}
+            </button>
+          )}
         </div>
       )}
     </Box>
@@ -154,6 +170,49 @@ function Shop({ progress, actions }: { progress: Progress; actions: MenuActions 
         {shopUpgrades(progress).map((id) => (
           <UpgradeCard key={id} id={id} progress={progress} onBuy={() => actions.buy(id)} />
         ))}
+      </ul>
+      <div className="buttons">
+        <MainButton data-testid="back" onClick={actions.openMap}>
+          {de.shop.back}
+        </MainButton>
+      </div>
+    </Box>
+  );
+}
+
+function Skills({ progress, actions }: { progress: Progress; actions: MenuActions }) {
+  const free = freeSkillPoints(progress);
+  return (
+    <Box name="skills" title={de.skills.title} points={free}>
+      <p>{de.skills.free(free)}</p>
+      <ul className="cards">
+        {SKILLS.map((id) => {
+          const { name, about } = de.skill[id];
+          const owned = progress.skills.includes(id);
+          const possible = owned || skillCost(id) <= free;
+          return (
+            <li key={id} className={owned ? 'card owned' : 'card'} data-testid={`skill-card-${id}`}>
+              <h2>
+                <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d={SKILL_ICONS[id]} />
+                </svg>
+                {name}
+              </h2>
+              <p>{about}</p>
+              <p className="cooldown">{de.skills.cooldown(BALANCE.skills[id].cooldown)}</p>
+              <p className="star">{owned ? de.skills.onBoard : ''}</p>
+              <button
+                className={owned ? '' : 'price'}
+                data-testid={`take-${id}`}
+                aria-label={`${owned ? de.skills.giveBack : de.skills.take}: ${name}`}
+                disabled={!possible}
+                onClick={() => actions.toggleSkill(id)}
+              >
+                {owned ? de.skills.giveBack : `✦ ${skillCost(id)} ${de.skills.take}`}
+              </button>
+            </li>
+          );
+        })}
       </ul>
       <div className="buttons">
         <MainButton data-testid="back" onClick={actions.openMap}>

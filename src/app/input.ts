@@ -1,4 +1,4 @@
-import type { TickInput } from '../core';
+import type { SkillId, TickInput } from '../core';
 
 const KEYS: Record<string, readonly [number, number]> = {
   ArrowLeft: [-1, 0],
@@ -20,6 +20,7 @@ export class InputCollector {
   private pointer: { id: number; x: number; y: number } | null = null;
   private dragX = 0;
   private dragY = 0;
+  private skill: SkillId | null = null;
 
   /** `unitsPerPixel`: size of a CSS pixel in the world at the play plane. */
   constructor(target: HTMLElement, unitsPerPixel: () => number) {
@@ -51,7 +52,12 @@ export class InputCollector {
     target.addEventListener('pointercancel', release);
   }
 
-  /** The input for the next tick. Drags are handed out once. */
+  /** Uses a skill in the next tick. */
+  useSkill(id: SkillId): void {
+    this.skill = id;
+  }
+
+  /** The input for the next tick. Drags and skills are handed out once. */
   take(): TickInput {
     let moveX = 0;
     let moveY = 0;
@@ -64,8 +70,10 @@ export class InputCollector {
       moveY: Math.sign(moveY),
       dragX: this.dragX,
       dragY: this.dragY,
+      skill: this.skill,
     };
     this.dragX = this.dragY = 0;
+    this.skill = null;
     return input;
   }
 
@@ -73,5 +81,6 @@ export class InputCollector {
     this.held.clear();
     this.pointer = null;
     this.dragX = this.dragY = 0;
+    this.skill = null;
   }
 }

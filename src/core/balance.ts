@@ -43,6 +43,12 @@ export const BALANCE = {
       shotInterval: 1.6,
     },
   },
+  /** GDD §5.4. `power` multiplies the attack power, `cooldown` is the time to recharge in seconds. */
+  skills: {
+    seeker: { cost: 1, cooldown: 8, power: 12, speed: 18, turnRate: 14, radius: 0.5 },
+    shield: { cost: 1, cooldown: 18, seconds: 4 },
+    sonar: { cost: 1, cooldown: 12, power: 4, radius: 9 },
+  },
   /** GDD §4.3. Positions are relative to the camera; `reach` is how far it swims up and down. */
   bosses: {
     anglerfish: {

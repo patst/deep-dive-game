@@ -73,3 +73,12 @@ the progress. The React components keep no state of their own, and React does no
 - `recordVictory` in `progress.ts` is the only place that gives rewards. `skillPoints` calculates the
   points from the defeated bosses (ADR-0007).
 - For testing, `?start=9999` begins right at the boss, e.g. with `&health=30`.
+
+## Skills
+
+- Numbers in `BALANCE.skills`, effects in `updateSkills` in `sim.ts`, texts in `de.skill`, icons in
+  `ui/skillIcons.ts`, visible effects in `render/skillEffects.ts`.
+- A dive gets the bought skills at its start, like the stats. `TickInput.skill` uses one; the HUD button
+  and the keys both go through `InputCollector.useSkill`.
+- Free points are always calculated: `skillPoints` minus the cost of `Progress.skills` (ADR-0007). Loading
+  a save drops skills that the points don't pay for.

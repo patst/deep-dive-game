@@ -1,4 +1,12 @@
-import type { BossKind, Direction, EnemyKind, FeatureId, UpgradeId } from '../core';
+import {
+  BALANCE,
+  type BossKind,
+  type Direction,
+  type EnemyKind,
+  type FeatureId,
+  type SkillId,
+  type UpgradeId,
+} from '../core';
 
 const number = (n: number) => n.toLocaleString('de-DE', { maximumFractionDigits: 1 });
 /** A value with its unit, and with the value after the next step if there is one. */
@@ -42,6 +50,7 @@ export const de = {
     open: 'Tauchen',
     locked: (before: string) => `Schaffe zuerst „${before}“`,
     shop: 'Werft',
+    skills: 'Fähigkeiten',
   },
   shop: {
     title: 'Werft',
@@ -56,6 +65,26 @@ export const de = {
     fireRate: { name: 'Schnellfeuer', value: change('Schüsse/s') },
     attack: { name: 'Starke Torpedos', value: change('Schaden') },
   } satisfies Record<UpgradeId, { name: string; value: ReturnType<typeof change> }>,
+  skills: {
+    title: 'Fähigkeiten',
+    free: (n: number) =>
+      n > 0 ? `${points(n)} frei` : 'Zum Tauschen gib erst eine Fähigkeit zurück.',
+    take: 'Mitnehmen',
+    giveBack: 'Zurückgeben',
+    onBoard: '★ An Bord',
+    cooldown: (seconds: number) => `Lädt ${seconds} Sekunden`,
+    use: (name: string) => `${name} einsetzen`,
+    touch: (name: string) => `${name}: Tippe auf den Knopf rechts!`,
+    desktop: (name: string) => `${name}: Drücke die Leertaste oder 1!`,
+  },
+  skill: {
+    seeker: { name: 'Suchrakete', about: 'Jagt von selbst den stärksten Gegner.' },
+    shield: {
+      name: 'Schutzschild',
+      about: `Macht dich ${BALANCE.skills.shield.seconds} Sekunden lang unverwundbar.`,
+    },
+    sonar: { name: 'Sonarwelle', about: 'Löscht alle Schüsse und trifft nahe Gegner.' },
+  } satisfies Record<SkillId, { name: string; about: string }>,
   features: {
     shop: {
       title: 'Neu: die Werft',
@@ -71,8 +100,16 @@ export const de = {
         'In der Werft gibt es jetzt Torpedos mit mehr Schaden.',
       ],
     },
+    skills: {
+      title: 'Neu: Fähigkeiten',
+      lines: [
+        'Mit Fähigkeitspunkten nimmst du Fähigkeiten an Bord.',
+        'Du kannst sie jederzeit kostenlos tauschen.',
+      ],
+    },
   } satisfies Record<FeatureId, { title: string; lines: string[] }>,
   toShop: 'Zur Werft',
+  toSkills: 'Aussuchen',
   later: 'Später',
   pause: { open: 'Pause', title: 'Pause', resume: 'Weiter', quit: 'Aufhören' },
   won: 'Geschafft!',
@@ -81,7 +118,6 @@ export const de = {
   skillPoints: points,
   bossReward: {
     skillPoints: (n: number) => `Boss besiegt! Du bekommst ${points(n)} für neue Fähigkeiten.`,
-    soon: 'Die Fähigkeiten kommen bald dazu.',
     coins: (n: number) => `Boss wieder besiegt! Belohnung: ${coins(n)}.`,
   },
   kept: 'Die Münzen behältst du.',

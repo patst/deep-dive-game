@@ -18,7 +18,7 @@ interface Speck {
 }
 
 const BURSTS: Record<
-  SimEvent['type'],
+  Exclude<SimEvent['type'], 'sonar'>,
   { count: number; speed: number; size: number; life: number; colors: number[] }
 > = {
   destroyed: {
@@ -53,6 +53,7 @@ export class Effects {
   private readonly matrix = new THREE.Matrix4();
 
   burst({ type, x, y }: SimEvent): void {
+    if (type === 'sonar') return; // drawn by SkillEffects
     const { count, speed, size, life, colors } = BURSTS[type];
     for (let i = 0; i < count && this.specks.length < MAX; i++) {
       const angle = Math.random() * Math.PI * 2;
