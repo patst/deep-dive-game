@@ -158,11 +158,18 @@ Three to begin with: `[Decided]`
 
 ## 6. Look
 
-Stylised low-poly 3D, built in code for now. Water gets darker with depth. `[Proposed]`
+Stylised low-poly 3D, built in code; there are no image or model files. `[Proposed]`
+
+- **Water** is lighter towards the surface and gets darker with depth. Near the surface there are light
+  rays and moving light patterns on the rock; in the dark the boat switches on its headlight.
+- **Each level has its own colours:** turquoise reef, green chimney, indigo deep sea with plants that shine.
+- **Seaweed, corals and shoals** in the distance are decoration, never an obstacle.
+- **What matters must stay readable:** rock that hurts is light brown in every level, and pink is for enemy
+  shots only.
 
 ## 7. Sound
 
-`[Open]`, planned for M5.
+`[Open]`, the next part of M5.
 
 ## 8. Decision log
 
