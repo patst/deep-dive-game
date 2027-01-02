@@ -4,7 +4,8 @@
 src/
   core/      pure rules: rail, simulation, levels, stats, upgrades, unlocking, seeded RNG, balance numbers
   render/    three.js view: submarine, bullets, scenery; reads state only
-  app/       input, saving, debug API, frame statistics
+  audio/     sound effects and music, computed in code
+  app/       input, saving, offline play, debug API, frame statistics
   ui/        HUD in the DOM, styles; menus/ holds the React menus (map, shop, dialogs)
   content/   German texts
   main.ts    boot and game loop
@@ -35,7 +36,17 @@ nothing loses it. Add new levels to that test.
 ## Events and effects
 
 `stepSim` lists what happened in `state.events`, valid until the next tick. The renderer turns them
-into effects; they never influence the rules.
+into effects and `src/audio/` into sounds; they never influence the rules.
+
+## Sound (`src/audio/`, ADR-0008)
+
+- `effects.ts` holds the recipe of every effect, `music.ts` the chords of every theme. `sound.ts` maps
+  events to effects and deals with the browser: nothing plays before the first tap.
+- A new level gets its music in `LEVEL_THEMES`, a new boss its warnings in `WARNINGS`.
+
+## Offline play (ADR-0009)
+
+`scripts/offline.ts` writes `dist/sw.js` at the end of the build. There is no service worker in `npm run dev`.
 
 ## Saving (`src/app/save.ts`, ADR-0007)
 

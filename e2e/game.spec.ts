@@ -82,7 +82,7 @@ test('winning level 1 explains the shop and opens level 2', async ({ page }) => 
 });
 
 test('an upgrade costs coins, lasts and changes the boat', async ({ page }) => {
-  await openWithSave(page, { version: 4, coins: 100, seen: ['shop'] });
+  await openWithSave(page, { version: 5, coins: 100, seen: ['shop'] });
   await page.getByTestId('shop').click();
   const buy = page.getByTestId('buy-health');
   expect((await buy.boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -96,14 +96,14 @@ test('an upgrade costs coins, lasts and changes the boat', async ({ page }) => {
 });
 
 test('explains a new enemy once', async ({ page }) => {
-  await openWithSave(page, { version: 4, seen: ['tip:fish', 'tip:rock'] }, 'start=50');
+  await openWithSave(page, { version: 5, seen: ['tip:fish', 'tip:rock'] }, 'start=50');
   await page.getByTestId('dive-1').click();
   await expect(page.getByTestId('hint')).toContainText('Seeminen', { timeout: 15_000 });
   expect((await getSave(page)).seen).toContain('tip:mine');
 });
 
 const BOSS_READY = {
-  version: 4,
+  version: 5,
   levelsWon: ['reef-and-trench', 'chimney'],
   upgrades: { attack: 5, fireRate: 5 },
   seen: ['shop', 'attack'],
@@ -150,7 +150,7 @@ test('a later victory over the boss gives coins, but no skill point', async ({ p
 for (const [i, id] of (['seeker', 'shield', 'sonar'] as const).entries()) {
   test(`uses a skill by touch and keyboard: ${id}`, async ({ page, isMobile }) => {
     const seen = ['shop', 'skills'];
-    await openWithSave(page, { version: 4, bossesDefeated: ['anglerfish'], skills: [id], seen });
+    await openWithSave(page, { version: 5, bossesDefeated: ['anglerfish'], skills: [id], seen });
     await page.getByTestId('dive-1').click();
     await expect(page.getByTestId('hint')).toContainText(isMobile ? 'Tippe' : 'Leertaste');
     const button = page.getByTestId(`skill-${id}`);
@@ -172,7 +172,7 @@ test('a skill can be used with one finger while the other one steers', async ({
   test.skip(!isMobile, 'touch');
   const seen = ['shop', 'skills'];
   await openWithSave(page, {
-    version: 4,
+    version: 5,
     bossesDefeated: ['anglerfish'],
     skills: ['shield'],
     seen,
@@ -241,4 +241,55 @@ test('pauses in portrait on a phone', async ({ page, isMobile }) => {
   await page.setViewportSize({ width: 839, height: 412 });
   await expect(page.getByTestId('rotate')).toBeHidden();
   await expect.poll(async () => (await getState(page)).tick).toBeGreaterThan(tick);
+});
+
+test('shows how much of the level is done, and the boss instead at the end', async ({ page }) => {
+  await openWithSave(page, {
+    version: 5,
+    levelsWon: ['reef-and-trench', 'chimney'],
+    seen: ['shop', 'attack'],
+  });
+  await page.getByTestId('dive-1').click();
+  const way = page.getByTestId('way');
+  const done = async () => Number(await way.getAttribute('aria-valuenow'));
+  expect(await done()).toBeLessThan(5);
+  await expect(page.getByTestId('way-goal')).toHaveText('🏁');
+  const before = await done();
+  await expect.poll(done, { timeout: 15_000 }).toBeGreaterThan(before);
+
+  await openGame(page, 'start=9999&health=8');
+  await page.getByTestId('dive-3').click();
+  await expect(page.getByTestId('boss')).toBeVisible();
+  await expect(way).toBeHidden();
+});
+
+test('plays sound from the first tap on, and remembers that it is off', async ({ page }) => {
+  const sound = () => page.evaluate(() => window.__dive!.getSound());
+  await openGame(page);
+  expect((await sound()).running).toBe(false);
+  await page.getByTestId('dive-1').click();
+  await expect.poll(async () => (await sound()).running).toBe(true);
+  await expect.poll(async () => (await sound()).played).toBeGreaterThan(2);
+
+  await page.getByTestId('pause').click();
+  await page.getByTestId('sound').click();
+  await expect(page.getByTestId('sound')).toContainText('Ton aus');
+  await expect.poll(async () => (await sound()).running).toBe(false);
+  expect((await getSave(page)).muted).toBe(true);
+
+  await openGame(page);
+  await page.getByTestId('dive-1').click();
+  await expect.poll(async () => (await getState(page)).distance).toBeGreaterThan(2);
+  expect((await sound()).running).toBe(false);
+});
+
+test('can be played without a connection after the first visit', async ({ page, context }) => {
+  await openGame(page);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await context.setOffline(true);
+  const errors = collectPageErrors(page);
+  await openGame(page);
+  await page.getByTestId('dive-1').click();
+  await expect.poll(async () => (await getState(page)).distance).toBeGreaterThan(2);
+  expect(errors).toEqual([]);
 });

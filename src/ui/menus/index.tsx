@@ -12,6 +12,6 @@ export function createMenus(parent: HTMLElement, actions: MenuActions) {
   const element = document.createElement('div');
   parent.append(element);
   const root = createRoot(element);
-  return (screen: Screen | null, progress: Progress) =>
-    root.render(<Menus screen={screen} progress={progress} actions={actions} />);
+  return (screen: Screen | null, progress: Progress, muted: boolean) =>
+    root.render(<Menus screen={screen} progress={progress} muted={muted} actions={actions} />);
 }

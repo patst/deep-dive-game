@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { RunBank, saveKey, SaveStore, type SaveStorage } from './save';
 
 const EMPTY = {
-  version: 4,
+  version: 5,
   coins: 0,
   levelsWon: [],
   bossesDefeated: [],
   upgrades: {},
   skills: [],
   seen: [],
+  muted: false,
 };
 
 function memory(initial?: string) {
@@ -32,6 +33,12 @@ describe('save (ADR-0007)', () => {
     expect(new SaveStore(storage, 'k').load()).toEqual(EMPTY);
     new SaveStore(storage, 'k').update((d) => d.levelsWon.push('a'));
     expect(new SaveStore(storage, 'k').load().levelsWon).toEqual(['a']);
+  });
+
+  it('remembers that the sound is off', () => {
+    const { storage } = memory();
+    new SaveStore(storage, 'k').update((d) => (d.muted = true));
+    expect(new SaveStore(storage, 'k').load().muted).toBe(true);
   });
 
   it.each([

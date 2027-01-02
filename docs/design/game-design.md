@@ -37,6 +37,12 @@ turn. No new enemies appear during a turn.
 - Keyboard: arrow keys or WASD. `[Decided]`
 - The controls mean the same in every scroll direction. `[Decided]`
 
+### 3.4 Progress bar
+
+A bar at the top shows how much of the level is done and how much is left. `[Decided]` A small boat marks the
+position; at the end waits a flag, or a skull if the level has a boss. During the boss fight its health takes
+the place of the bar. `[Proposed]`
+
 ## 4. Combat
 
 ### 4.1 Torpedoes
@@ -169,7 +175,14 @@ Stylised low-poly 3D, built in code; there are no image or model files. `[Propos
 
 ## 7. Sound
 
-`[Open]`, the next part of M5.
+All sound is computed in code; there are no recordings. `[Proposed]`
+
+- **Effects** for shots, hits, explosions, coins, damage, skills, buying, winning and losing. Coins collected
+  quickly one after another sound higher and higher.
+- **The boss's three warnings** sound different, so that they can be told apart by ear (§4.3).
+- **Music:** calm chords with single high notes, different for each level; drums join in for the boss.
+- **On and off** with one button on the map and in the pause menu, or the M key. The choice is saved.
+- Browsers allow sound only after the first tap. It stops while the game is in the background.
 
 ## 8. Decision log
 
@@ -180,3 +193,4 @@ Stylised low-poly 3D, built in code; there are no image or model files. `[Propos
 | 2027-01-01 | New features are unlocked by progression and explained                                                |
 | 2027-01-01 | The first boss is an anglerfish at the end of level 3                                                 |
 | 2027-01-01 | The first three skills: homing rocket, shield, sonar. Torpedo upgrade and first boss stay as they are |
+| 2027-01-02 | A progress bar shows how much of the level is done and what is left                                   |

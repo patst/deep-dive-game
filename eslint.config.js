@@ -30,7 +30,7 @@ export default tseslint.config(
               message: 'core/ must not depend on the renderer or the UI (ADR-0003).',
             },
             {
-              group: ['**/render/**', '**/ui/**', '**/app/**', '**/content/**'],
+              group: ['**/render/**', '**/ui/**', '**/app/**', '**/content/**', '**/audio/**'],
               message: 'core/ must not import higher layers (docs/architecture.md).',
             },
           ],
