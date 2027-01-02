@@ -5,8 +5,8 @@ collect coins, upgrade your boat and defeat the bosses of the deep.
 
 **Play:** https://patst.github.io/deep-dive-game/
 
-Status: M4. Three levels, a shop with upgrades, a boss and three skills. Next are the final look, sound
-and offline play; see the [milestones](docs/milestones.md).
+Status: M5 in progress. Three levels, a shop with upgrades, a boss, three skills and the final look. Next are
+sound and offline play; see the [milestones](docs/milestones.md).
 
 ```bash
 npm install

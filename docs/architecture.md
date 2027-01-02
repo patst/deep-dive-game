@@ -43,11 +43,16 @@ into effects; they never influence the rules.
 time, because it adds each coin only once. `main.ts` calls it on win, loss, quitting and when the
 page is hidden.
 
-## Scenery
+## Scenery and look (`src/render/`)
 
-`createRock` fills the surroundings of the space that the play area sweeps along the rail. A new
-level therefore gets fitting walls without extra work. These rocks are decoration. The ones that hurt
-are level data and drawn by `createObstacles`.
+- `createRock` fills the surroundings of the space that the play area sweeps along the rail, and plants
+  grow on it (`plants.ts`). A new level therefore gets fitting walls without extra work; give it its own
+  colours in `moods.ts`. All of this is decoration. The rocks that hurt are level data and drawn by
+  `createObstacles`.
+- `oceanMaterial` is the standard material plus light patterns, lighter tops and swaying. Its shared
+  values (`ocean`) are set once per frame.
+- `water.ts` draws the background and the light rays, `bubbles.ts` and `shoals.ts` the life in it.
+- Everything that repeats is instanced: one draw call per kind.
 
 ## Stats, upgrades and unlocking
 
