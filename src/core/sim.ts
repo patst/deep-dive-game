@@ -63,7 +63,20 @@ export interface Rock {
 
 /** What happened in a tick, for effects and sound. Has no influence on the rules. */
 export interface SimEvent {
-  type: 'hurt' | 'hit' | 'destroyed' | 'coin' | 'blocked' | 'bossDefeated' | 'sonar';
+  type:
+    | 'shot'
+    | 'enemyShot'
+    | 'hurt'
+    | 'hit'
+    | 'destroyed'
+    | 'coin'
+    | 'blocked'
+    | 'seeker'
+    | 'shield'
+    | 'sonar'
+    /** The boss announces an attack: `Boss.attack`. */
+    | 'warning'
+    | 'bossDefeated';
   x: number;
   y: number;
 }
@@ -289,8 +302,10 @@ function updateSkills(sim: Sim, wanted: SkillId | null): void {
     skill.left = Math.max(0, skill.left - DT);
     if (skill.id !== wanted || skill.left > 0) continue;
     skill.left = BALANCE.skills[skill.id].cooldown;
-    if (skill.id === 'shield') state.shield = BALANCE.skills.shield.seconds;
-    else if (skill.id === 'sonar') sonar(sim);
+    if (skill.id === 'shield') {
+      state.shield = BALANCE.skills.shield.seconds;
+      state.events.push({ type: 'shield', x: state.sub.x, y: state.sub.y });
+    } else if (skill.id === 'sonar') sonar(sim);
     else launch(state, 'seeker', BALANCE.skills.seeker.speed);
   }
 }
@@ -381,9 +396,13 @@ function moveBoss(sim: Sim): void {
   const { camera, sub } = state;
   if (!sim.boss || state.distance < sim.rail.length) return;
   const boss = (state.boss ??= createBoss(sim.boss, camera));
+  const { mode } = boss;
   const attack = stepBoss(boss, sub.oy);
   boss.x = camera.x + boss.ox;
   boss.y = camera.y + boss.oy;
+  if (boss.mode === 'windup' && mode !== 'windup') {
+    state.events.push({ type: 'warning', x: boss.x, y: boss.y });
+  }
 
   const { radius, contact, fan, call } = BALANCE.bosses[boss.kind];
   if (attack === 'fan') {
@@ -457,13 +476,14 @@ function hover(e: Enemy, state: SimState, rail: Rail): [number, number] {
 }
 
 /** Shoots at the boat, or `offset` radians beside it. */
-function shootAt({ bullets, sub }: SimState, from: Point, offset = 0): void {
+function shootAt({ bullets, events, sub }: SimState, from: Point, offset = 0): void {
   const { x, y } = from;
   const angle = Math.atan2(sub.y - y, sub.x - x) + offset;
   const { speed } = BALANCE.enemyBullet;
   const vx = Math.cos(angle) * speed;
   const vy = Math.sin(angle) * speed;
   bullets.push({ kind: 'enemy', x, y, px: x, py: y, vx, vy });
+  events.push({ type: 'enemyShot', x, y });
 }
 
 function moveBullets(sim: Sim): void {
@@ -607,6 +627,7 @@ function launch(state: SimState, kind: 'torpedo' | 'seeker', speed: number): voi
   const x = state.sub.x + cos * muzzle;
   const y = state.sub.y + sin * muzzle;
   state.bullets.push({ kind, x, y, px: x, py: y, vx: cos * speed, vy: sin * speed });
+  state.events.push({ type: kind === 'seeker' ? 'seeker' : 'shot', x, y });
 }
 
 /** Refills the test load from the edges of the play area. */

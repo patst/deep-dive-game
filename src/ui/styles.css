@@ -98,6 +98,49 @@ body {
   font-size: 13px;
 }
 
+/* How far the boat has come; the boss's health takes its place. */
+.way {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  width: min(28vw, 360px);
+  height: 12px;
+  transform: translateX(-50%);
+  border: 2px solid #eefbfd;
+  border-radius: 999px;
+  background: #04161fb3;
+}
+
+.way-done {
+  width: var(--done, 0%);
+  height: 100%;
+  border-radius: 999px;
+  background: #5fd0e6;
+}
+
+.way-boat {
+  position: absolute;
+  top: 50%;
+  left: var(--done, 0%);
+  width: 22px;
+  height: 14px;
+  transform: translate(-50%, -50%);
+  border: 2px solid #2b1a00;
+  border-radius: 7px;
+  background: #f2703d;
+}
+
+.way-goal {
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  margin-left: 12px;
+  transform: translateY(-50%);
+  font-size: 20px;
+  line-height: 1;
+  text-shadow: 0 1px 3px #0009;
+}
+
 .boss {
   position: absolute;
   top: 12px;

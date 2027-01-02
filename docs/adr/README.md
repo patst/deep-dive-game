@@ -11,3 +11,5 @@ Template: [0000-template.md](0000-template.md). To create one, use the `new-adr`
 | [0005](0005-testing-and-delivery.md)          | Testing, CI, GitHub Pages with PR previews       | Accepted          |
 | [0006](0006-stats-with-modifiers.md)          | Stats with modifiers                             | Accepted, from M2 |
 | [0007](0007-saves-and-currencies.md)          | Saves and currencies                             | Accepted, from M1 |
+| [0008](0008-sound-computed-in-code.md)        | All sound is computed in code                    | Proposed          |
+| [0009](0009-offline-play.md)                  | Offline play with our own small service worker   | Proposed          |

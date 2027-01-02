@@ -47,19 +47,21 @@ export interface MenuActions {
   explained: (feature: FeatureId, open: boolean) => void;
   buy: (id: UpgradeId) => void;
   toggleSkill: (id: SkillId) => void;
+  toggleSound: () => void;
 }
 
 interface MenuProps {
   screen: Screen | null;
   progress: Progress;
+  muted: boolean;
   actions: MenuActions;
 }
 
-export function Menus({ screen, progress, actions }: MenuProps) {
+export function Menus({ screen, progress, muted, actions }: MenuProps) {
   if (!screen) return null;
   switch (screen.name) {
     case 'map':
-      return <LevelMap progress={progress} actions={actions} />;
+      return <LevelMap progress={progress} muted={muted} actions={actions} />;
     case 'shop':
       return <Shop progress={progress} actions={actions} />;
     case 'skills':
@@ -75,6 +77,7 @@ export function Menus({ screen, progress, actions }: MenuProps) {
           <button data-testid="quit" onClick={actions.quit}>
             {de.pause.quit}
           </button>
+          <SoundButton muted={muted} onToggle={actions.toggleSound} />
         </Dialog>
       );
     case 'won':
@@ -116,7 +119,16 @@ function Feature({ feature, actions }: { feature: FeatureId; actions: MenuAction
   );
 }
 
-function LevelMap({ progress, actions }: { progress: Progress; actions: MenuActions }) {
+function SoundButton({ muted, onToggle }: { muted: boolean; onToggle: () => void }) {
+  return (
+    <button data-testid="sound" onClick={onToggle}>
+      {muted ? de.sound.off : de.sound.on}
+    </button>
+  );
+}
+
+function LevelMap(props: { progress: Progress; muted: boolean; actions: MenuActions }) {
+  const { progress, muted, actions } = props;
   const open = LEVELS.filter((level) => isLevelOpen(progress, level));
   // The first level that still has something to do, or the last one.
   const next = open.find((level) => !isLevelDone(progress, level)) ?? open.at(-1)!;
@@ -147,18 +159,19 @@ function LevelMap({ progress, actions }: { progress: Progress; actions: MenuActi
           );
         })}
       </ol>
-      {isUnlocked(progress, 'shop') && (
-        <div className="buttons">
+      <div className="buttons">
+        {isUnlocked(progress, 'shop') && (
           <button data-testid="shop" onClick={actions.openShop}>
             {de.map.shop}
           </button>
-          {isUnlocked(progress, 'skills') && (
-            <button data-testid="skills" onClick={actions.openSkills}>
-              {de.map.skills}
-            </button>
-          )}
-        </div>
-      )}
+        )}
+        {isUnlocked(progress, 'skills') && (
+          <button data-testid="skills" onClick={actions.openSkills}>
+            {de.map.skills}
+          </button>
+        )}
+        <SoundButton muted={muted} onToggle={actions.toggleSound} />
+      </div>
     </Box>
   );
 }

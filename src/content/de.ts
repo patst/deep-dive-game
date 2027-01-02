@@ -36,6 +36,8 @@ export const de = {
   depth: (metres: number) => `Tiefe ${metres} m`,
   health: (now: number, max: number) => `Leben: ${now} von ${max}`,
   coins: (n: number) => `Münzen: ${n}`,
+  progress: 'Fortschritt im Level',
+  sound: { on: '🔊 Ton an', off: '🔇 Ton aus' },
   tips: {
     fish: 'Piranhas! Schieß sie ab oder weich ihnen aus.',
     mine: 'Seeminen nicht rammen: Das kostet zwei Herzen!',

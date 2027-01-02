@@ -12,6 +12,8 @@ export interface HudView {
   tip: string | null;
   /** On the way up the boat is at the bottom, so the hint moves to the top. */
   hintOnTop: boolean;
+  /** The way through the level, from 0 to 1, and what waits at its end. */
+  way: { done: number; goal: 'finish' | 'boss' };
   /** `share` of its health that is left, 0 to 1. */
   boss: { name: string; share: number } | null;
   /** In the order of `showSkills`; `charge` from 0 (just used) to 1 (ready). */
@@ -25,6 +27,8 @@ export class Hud {
   private readonly coins: HTMLElement;
   private readonly depth: HTMLElement;
   private readonly hint: HTMLElement;
+  private readonly way: HTMLElement;
+  private readonly wayGoal: HTMLElement;
   private readonly boss: HTMLElement;
   private readonly bossName: HTMLElement;
   private readonly bossHealth: HTMLElement;
@@ -45,6 +49,12 @@ export class Hud {
     this.coins = add(this.game, 'coins');
     this.coins.setAttribute('role', 'img');
     this.depth = add(this.game, 'depth');
+    this.way = add(this.game, 'way');
+    this.way.setAttribute('role', 'progressbar');
+    this.way.setAttribute('aria-label', de.progress);
+    add(this.way, 'way-done');
+    add(this.way, 'way-boat');
+    this.wayGoal = add(this.way, 'way-goal');
     this.boss = add(this.game, 'boss');
     this.bossName = add(this.boss, 'boss-name');
     this.bossHealth = add(add(this.boss, 'boss-bar'), 'boss-health');
@@ -105,6 +115,14 @@ export class Hud {
       this.coins.setAttribute('aria-label', de.coins(view.coins));
     }
     setText(this.depth, de.depth(view.depth));
+    // The boss's health takes the place of the way, which is over by then.
+    this.way.hidden = view.boss !== null;
+    const done = `${(view.way.done * 100).toFixed(1)}%`;
+    if (this.way.style.getPropertyValue('--done') !== done) {
+      this.way.style.setProperty('--done', done);
+      this.way.setAttribute('aria-valuenow', String(Math.round(view.way.done * 100)));
+    }
+    setText(this.wayGoal, view.way.goal === 'boss' ? '☠' : '🏁');
     this.boss.hidden = view.boss === null;
     if (view.boss) {
       setText(this.bossName, view.boss.name);

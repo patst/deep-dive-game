@@ -3,7 +3,10 @@ import { installDebugApi } from './app/debugApi';
 import { FrameStats } from './app/frameStats';
 import { InputCollector } from './app/input';
 import { browserStorage, RunBank, saveKey, SaveStore } from './app/save';
+import { installOffline } from './app/offline';
 import { tipInView, tipKey } from './app/tips';
+import { themeOf } from './audio/music';
+import { Sound } from './audio/sound';
 import { de } from './content/de';
 import {
   BALANCE,
@@ -51,6 +54,8 @@ function boot(canvas: HTMLCanvasElement, hudRoot: HTMLElement): void {
     showOver(hudRoot, 'fatal', de.noWebGl);
     return;
   }
+
+  const sound = new Sound(store.load().muted);
 
   /** `?start=N` is for testing and counts for the first dive only. */
   let start = Number(params.get('start')) || 0;
@@ -134,7 +139,16 @@ function boot(canvas: HTMLCanvasElement, hudRoot: HTMLElement): void {
       openMenu({ name: 'map' });
     });
 
-  const show = (screen: Screen | null) => showMenu(screen, store.load());
+  let shown: Screen | null = null;
+  const show = (screen: Screen | null) => {
+    shown = screen;
+    const save = store.load();
+    showMenu(screen, save, save.muted);
+  };
+  const toggleSound = () => {
+    sound.setMuted(store.update((data) => (data.muted = !data.muted)).muted);
+    show(shown);
+  };
   const input = new InputCollector(canvas, () => view.unitsPerPixel());
   const hud = new Hud(hudRoot, pause, (id) => input.useSkill(id));
   const showMenu = createMenus(hudRoot, {
@@ -155,12 +169,14 @@ function boot(canvas: HTMLCanvasElement, hudRoot: HTMLElement): void {
     },
     buy: (id) => {
       store.update((data) => buyUpgrade(data, id));
+      sound.play('buy');
       show({ name: 'shop' });
     },
     toggleSkill: (id) => {
       store.update((data) => toggleSkill(data, id));
       show({ name: 'skills' });
     },
+    toggleSound,
   });
   showOver(hudRoot, 'rotate', `📱↻ ${de.rotate}`);
 
@@ -176,6 +192,7 @@ function boot(canvas: HTMLCanvasElement, hudRoot: HTMLElement): void {
     const { status, coinsCollected } = sim.state;
     if (status === 'playing') return;
     phase = 'menu';
+    sound.play(status);
     show({ name: status, collected: coinsCollected, reward });
   };
   const updateTip = (dt: number) => {
@@ -196,7 +213,9 @@ function boot(canvas: HTMLCanvasElement, hudRoot: HTMLElement): void {
     pause();
   };
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') leave();
+    const hidden = document.visibilityState === 'hidden';
+    if (hidden) leave();
+    sound.setHidden(hidden);
   });
   window.addEventListener('pagehide', leave);
   window.addEventListener('keydown', (e) => {
@@ -215,10 +234,21 @@ function boot(canvas: HTMLCanvasElement, hudRoot: HTMLElement): void {
     input.useSkill(skill.id);
   });
 
+  // Sound needs a tap or key press first. A touch only counts when the finger is lifted.
+  for (const type of ['pointerup', 'click', 'keydown']) {
+    window.addEventListener(type, () => sound.unlock(), { capture: true });
+  }
+  window.addEventListener('keydown', (e) => {
+    if (!e.repeat && e.code === 'KeyM') toggleSound();
+  });
+  hudRoot.addEventListener('click', (e) => {
+    if (e.target instanceof Element && e.target.closest('button')) sound.play('click');
+  });
+
   const portrait = window.matchMedia(PORTRAIT);
   const touch = window.matchMedia('(pointer: coarse)').matches;
   const stats = new FrameStats();
-  installDebugApi(() => sim.state);
+  installDebugApi(() => sim.state, sound);
   openMap();
 
   const tick = BALANCE.tickSeconds;
@@ -228,6 +258,8 @@ function boot(canvas: HTMLCanvasElement, hudRoot: HTMLElement): void {
     requestAnimationFrame(frame);
     const elapsed = Math.max(0, now - last);
     last = now;
+    sound.setTheme(themeOf(level, sim.state.boss?.kind ?? null));
+    sound.update();
     if (portrait.matches) {
       input.reset();
       return;
@@ -242,6 +274,7 @@ function boot(canvas: HTMLCanvasElement, hudRoot: HTMLElement): void {
         const wasPlaying = state.status === 'playing';
         stepSim(sim, input.take());
         view.show(state.events);
+        sound.show(state);
         if (state.events.some((e) => e.type === 'hurt')) hud.hurt();
         if (wasPlaying && state.status !== 'playing') saveResult();
       }
@@ -262,6 +295,7 @@ function boot(canvas: HTMLCanvasElement, hudRoot: HTMLElement): void {
       depth: Math.round(Math.max(0, level.startDepth - state.sub.y)),
       turn: turnAt(rail, state.distance, TURN_NOTICE),
       tip: tip?.text ?? null,
+      way: { done: state.distance / rail.length, goal: level.boss ? 'boss' : 'finish' },
       boss: boss && { name: de.bosses[boss.kind], share: boss.health / boss.maxHealth },
       skills: state.skills.map(({ id, left }) => ({
         charge: 1 - left / BALANCE.skills[id].cooldown,
@@ -290,3 +324,4 @@ const canvas = document.querySelector<HTMLCanvasElement>('#game-canvas');
 const hudRoot = document.querySelector<HTMLElement>('#hud');
 if (!canvas || !hudRoot) throw new Error('Missing #game-canvas or #hud element.');
 boot(canvas, hudRoot);
+installOffline();

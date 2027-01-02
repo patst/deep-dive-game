@@ -1,14 +1,15 @@
 import { affordableSkills, skillPoints, UPGRADES, type Progress } from '../core';
 
-/** Progress kept between visits (ADR-0007). Version 2 (M2) added `upgrades` and `seen`, 3 (M3) `bossesDefeated`, 4 (M4) `skills`. */
+/** Progress kept between visits (ADR-0007). Version 2 (M2) added `upgrades` and `seen`, 3 (M3) `bossesDefeated`, 4 (M4) `skills`, 5 (M5) `muted`. */
 export interface SaveData extends Progress {
-  version: 4;
+  version: 5;
+  muted: boolean;
 }
 
 /** The part of `Storage` that is needed; tests pass their own. */
 export type SaveStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
-const VERSION = 4;
+const VERSION = 5;
 
 /** On PR previews the key carries the PR number, so a preview never touches the real save. */
 export function saveKey(path: string): string {
@@ -50,6 +51,7 @@ export class SaveStore {
       upgrades: {},
       skills: [],
       seen: [],
+      muted: false,
     };
     try {
       const raw = this.storage?.getItem(this.key);
@@ -71,6 +73,7 @@ export class SaveStore {
       }
       if (Array.isArray(skills)) empty.skills = affordableSkills(skills, skillPoints(empty));
       if (Array.isArray(seen)) empty.seen = seen.filter((id) => typeof id === 'string');
+      empty.muted = saved.muted === true;
       for (const { id, steps } of UPGRADES) {
         const bought = (upgrades as Record<string, unknown> | null | undefined)?.[id];
         if (typeof bought === 'number' && bought >= 1) {

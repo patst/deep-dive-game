@@ -17,9 +17,12 @@ interface Speck {
   color: THREE.Color;
 }
 
-const BURSTS: Record<
-  Exclude<SimEvent['type'], 'sonar'>,
-  { count: number; speed: number; size: number; life: number; colors: number[] }
+/** Events without an entry show no specks. */
+const BURSTS: Partial<
+  Record<
+    SimEvent['type'],
+    { count: number; speed: number; size: number; life: number; colors: number[] }
+  >
 > = {
   destroyed: {
     count: 16,
@@ -53,8 +56,9 @@ export class Effects {
   private readonly matrix = new THREE.Matrix4();
 
   burst({ type, x, y }: SimEvent): void {
-    if (type === 'sonar') return; // drawn by SkillEffects
-    const { count, speed, size, life, colors } = BURSTS[type];
+    const burst = BURSTS[type];
+    if (!burst) return;
+    const { count, speed, size, life, colors } = burst;
     for (let i = 0; i < count && this.specks.length < MAX; i++) {
       const angle = Math.random() * Math.PI * 2;
       const fast = speed * (0.4 + Math.random() * 0.6);
